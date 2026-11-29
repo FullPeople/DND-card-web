@@ -2,9 +2,6 @@ import type {Entry} from '../core/model';
 import type {SourceMeta} from '../core/sourceCatalog';
 import type {LoadProgress} from './catalog';
 import {DEFAULT_SOURCE} from './catalogSource';
-import {DEFAULT_HOMEBREW} from './homebrew';
-import {CATALOG_SNAPSHOT_SCHEMA,validCatalogSnapshot} from './catalogSnapshot';
-import {readCache} from '../platform/storage';
 import {decodeCatalogBatch,type CatalogReadRequest,type CatalogReadResponse} from './catalogReaderProtocol';
 
 type Callbacks={batch:(entries:Entry[])=>void;progress:(value:LoadProgress)=>void;sources?:(value:Record<string,SourceMeta>)=>void};
@@ -43,21 +40,6 @@ export function readCatalogInWorker(worker:Worker,request:CatalogReadRequest,cal
 
 export async function loadCatalog(onBatch:Callbacks['batch'],onProgress:Callbacks['progress'],signal:AbortSignal,refresh=false,base=DEFAULT_SOURCE,onSources?:Callbacks['sources'],retryKeys:readonly string[]=[]):Promise<void>{
  if(signal.aborted)return;
- if(!refresh&&retryKeys.length===0){
-  const normalizedBase=base.replace(/\/$/,'');
-  const scope=JSON.stringify([normalizedBase,normalizedBase===DEFAULT_SOURCE?DEFAULT_HOMEBREW:'']);
-  const key=CATALOG_SNAPSHOT_SCHEMA+':'+scope;
-  let cached:unknown;
-  try{cached=(await readCache(key))?.body;}catch{/* Fall back to worker/network reader. */}
-  if(signal.aborted)return;
-  if(validCatalogSnapshot(cached,scope)){
-   onSources?.(cached.sources);
-   if(signal.aborted)return;
-   onBatch(cached.entries);
-   if(!signal.aborted)onProgress({...cached.progress,failed:[],retry:[],cached:cached.progress.total,label:'本地资料缓存'});
-   return;
-  }
- }
  try{
   const worker=new Worker(new URL('./catalogReader.worker.ts',import.meta.url),{type:'module'});
   await readCatalogInWorker(worker,{type:'load',refresh,base,retryKeys},{batch:onBatch,progress:onProgress,sources:onSources},signal);return;

@@ -28,26 +28,39 @@ export const tabOf = (e: Entry): LibraryTab => (e.raw._workbenchCustom||e.raw._c
 export const browseTab = (kind: Kind): LibraryTab => kind === 'subclass' || kind === 'feature' ? 'class' : kind;
 export const matchesLibraryTab=(entry:Entry,tab:LibraryTab)=>(tabOf(entry)===tab||(entry.raw._workbenchCustom||entry.raw._customPack)&&tab!=='custom'&&tabOfBase(entry)===tab)||tab==='weaponProperty'&&entry.kind==='item'&&!!trainingCategory(entry)&&(!entry.raw.rarity||entry.raw.rarity==='none')&&!entry.raw.reqAttune;
 
-const tabBucketCache = new WeakMap<readonly Entry[], ReadonlyMap<LibraryTab, Entry[]>>();
+type LazyTabBuckets = { get(tab: LibraryTab): Entry[] };
+const tabBucketCache = new WeakMap<readonly Entry[], LazyTabBuckets>();
 export const sortByNameId = (entries: readonly Entry[]): Entry[] =>
   [...entries].sort((a, b) => collator.compare(a.name, b.name) || a.id.localeCompare(b.id));
 
-export function libraryTabBuckets(entries: readonly Entry[], presorted = false): ReadonlyMap<LibraryTab, Entry[]> {
+/** Partition entries in one unsorted O(N) pass and sort each tab's bucket lazily on first access. */
+export function libraryTabBuckets(entries: readonly Entry[], presorted = false): LazyTabBuckets {
   const cached = tabBucketCache.get(entries);
   if (cached) return cached;
-  const sorted = presorted ? entries : sortByNameId(entries);
-  const buckets = new Map<LibraryTab, Entry[]>();
-  for (const key of Object.keys(LIBRARY_TABS) as LibraryTab[]) buckets.set(key, []);
-  for (const e of sorted) {
+  const rawBuckets = new Map<LibraryTab, Entry[]>();
+  const sortedBuckets = new Map<LibraryTab, Entry[]>();
+  for (const key of Object.keys(LIBRARY_TABS) as LibraryTab[]) rawBuckets.set(key, []);
+  for (const e of entries) {
     const base = tabOfBase(e);
-    if (base !== 'class' || e.kind === 'class') buckets.get(base)!.push(e);
-    if (e.raw._workbenchCustom || e.raw._customPack) buckets.get('custom')!.push(e);
+    if (base !== 'class' || e.kind === 'class') rawBuckets.get(base)!.push(e);
+    if (e.raw._workbenchCustom || e.raw._customPack) rawBuckets.get('custom')!.push(e);
     if (base !== 'weaponProperty' && e.kind === 'item' && (!e.raw.rarity || e.raw.rarity === 'none') && !e.raw.reqAttune && !!trainingCategory(e)) {
-      buckets.get('weaponProperty')!.push(e);
+      rawBuckets.get('weaponProperty')!.push(e);
     }
   }
-  tabBucketCache.set(entries, buckets);
-  return buckets;
+  const view: LazyTabBuckets = {
+    get(tab: LibraryTab): Entry[] {
+      let sorted = sortedBuckets.get(tab);
+      if (!sorted) {
+        const raw = rawBuckets.get(tab) || [];
+        sorted = presorted || raw.length <= 1 ? raw : sortByNameId(raw);
+        sortedBuckets.set(tab, sorted);
+      }
+      return sorted;
+    },
+  };
+  tabBucketCache.set(entries, view);
+  return view;
 }
 export const navigationTab=(entry:Entry,from?:LibraryTab):LibraryTab=>from==='favorites'||from&&matchesLibraryTab(entry,from)?from:entry.raw._customPack&&!entry.raw._workbenchCustom?tabOf({...entry,raw:{...entry.raw,_customPack:false,_workbenchCustom:false}}):tabOf(entry);
 export function speedText(raw: any): string { return typeof raw === 'number' ? `${raw}尺` : raw && typeof raw === 'object' ? Object.entries(raw).filter(([k,v])=>['walk','fly','swim','climb','burrow'].includes(k) && v).map(([k,v]:[string,any])=>`${({walk:'步行',fly:'飞行',swim:'游泳',climb:'攀爬',burrow:'掘穴'} as Record<string,string>)[k]} ${typeof v==='number'?v:v===true?'等同步速':v.number||''}尺`).join(' / ') : '—'; }

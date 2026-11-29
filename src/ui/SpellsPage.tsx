@@ -72,8 +72,9 @@ function OptionalClassChoiceWorkspace({c,ownerId,id,host,entries,edit,close,writ
 }
 
 export function SpellsPage({c,d,edit,browse,entries=[],inspect,readOnly=false}:PageProps&{readOnly?:boolean}){
- const editing=useContext(SheetEditContext),preview=useSheetContext('reference',ReferenceContext),workspace=useChoiceWorkspace(),settings=spellState(c,d),capturing=useSheetCaptureActive(),active=useRetainedCardActive();
+ const editing=useContext(SheetEditContext),preview=useSheetContext('reference',ReferenceContext),workspace=useChoiceWorkspace(),capturing=useSheetCaptureActive(),active=useRetainedCardActive();
  const mechanics=useSheetMechanics(c),choicesSnapshot=useSheetContext('choices',SheetChoicesContext);
+ const settings=useMemo(()=>spellState(c,d),[c,d]);
  const spells=useMemo(()=>spellLibrary(mechanics,entries),[mechanics,entries]),groups=useMemo(()=>cantripGroups(mechanics),[mechanics]),profiles=useMemo(()=>casterProfiles(mechanics),[mechanics]);
  const optionalLists=useMemo(()=>optionalClassListOffers(mechanics,entries,{canEdit:editing&&!readOnly}),[mechanics,entries,editing,readOnly]);
  const optionalChoices=useMemo(()=>optionalLists.length?choicesForSnapshot(choicesSnapshot,mechanics,entries).filter(choice=>choice.channel==='spells'&&optionalLists.some(offer=>offer.eligible&&offer.ownerId===choice.ownerId)):[],[mechanics,entries,choicesSnapshot,optionalLists]);
@@ -81,20 +82,22 @@ export function SpellsPage({c,d,edit,browse,entries=[],inspect,readOnly=false}:P
  const optionalChoiceId=editing&&!readOnly&&active&&workspace.canEdit!==false&&workspace.host===optionalHost&&optionalProfile?optionalChoice?.id:undefined;
  const sourceIssues=useMemo(()=>planSourceSpells(mechanics,entries).issues,[mechanics,entries]);
  const [focused,setFocused]=useState<Target>(),[menu,setMenu]=useState<{row:Selection;target?:Target;x:number;y:number}>(),[detail,setDetail]=useState<string>(),[classFilter,setClassFilter]=useState('');
- const [giftOwner,setGiftOwner]=useState('');const [collapsed,setCollapsed]=useState<Record<number,boolean>>({});const [preparedHeight,setPreparedHeight]=useState(0);const giftSources=cantripSources(c);
+ const [giftOwner,setGiftOwner]=useState('');const [collapsed,setCollapsed]=useState<Record<number,boolean>>({});const [preparedHeight,setPreparedHeight]=useState(0);
+ const giftSources=useMemo(()=>cantripSources(c),[c]);
  const preparedRoot=useRef<HTMLDivElement>(null),libraryRoot=useRef<HTMLDivElement>(null);
  const change=(fn:(s:ReturnType<typeof spellState>)=>void)=>edit(draft=>{draft.spellSettings=structuredClone(settings);fn(draft.spellSettings);});
- const prepared=ordinaryPrepared(c,settings),count=prepared.filter(Boolean).length;
- const special=spells.filter(s=>settings.special?.[s.id]);
+ const prepared=useMemo(()=>ordinaryPrepared(c,settings),[c,settings]),count=prepared.filter(Boolean).length;
+ const special=useMemo(()=>spells.filter(s=>settings.special?.[s.id]),[spells,settings]);
  const selectedClass=profiles.find(p=>p.owner.id===classFilter);
  const showLibrary=profiles.some(hasKnownLibrary)||!profiles.length||settings.modeOverride&&settings.mode==='prepared'||profiles.some(p=>p.mode==='prepared'&&p.pool==='learned');
- const library=spells.filter(s=>!settings.special?.[s.id]&&(capturing||!selectedClass||spellOnCurrentClassList(c,s.entry,selectedClass)||!s.entry.raw._spellClasses&&!s.entry.raw.classes)&&(!capturing||c.selections.some(record=>record.id===s.id)));
- const knownActive=knownActiveSpells(c);
+ const library=useMemo(()=>spells.filter(s=>!settings.special?.[s.id]&&(capturing||!selectedClass||spellOnCurrentClassList(c,s.entry,selectedClass)||!s.entry.raw._spellClasses&&!s.entry.raw.classes)&&(!capturing||c.selections.some(record=>record.id===s.id))),[spells,settings,capturing,selectedClass,c]);
+ const knownActive=useMemo(()=>knownActiveSpells(c),[c]);
  const sourceOwner=(s:Selection)=>settings.special?.[s.id]?.sourceGrant?.ownerId||settings.special?.[s.id]?.manualSource?.ownerId||'manual';
- const sourceGroups=[...new Set([...special.map(sourceOwner),...Object.keys({...settings.sourceCantripCapacities,...settings.sourceCapacityAdjustments}).filter(id=>id==='manual'||giftSources.some(s=>s.id===id))])].map(owner=>({owner,name:c.selections.find(s=>s.id===owner)?.entry.name||(owner==='manual'?'手动添加':'已移除的来源'),rows:special.filter(s=>sourceOwner(s)===owner)}));
- const normalCapacity=settings.capacity,knownCapacity=knownSpellCapacity(c);
+ const sourceGroups=useMemo(()=>[...new Set([...special.map(sourceOwner),...Object.keys({...settings.sourceCantripCapacities,...settings.sourceCapacityAdjustments}).filter(id=>id==='manual'||giftSources.some(s=>s.id===id))])].map(owner=>({owner,name:c.selections.find(s=>s.id===owner)?.entry.name||(owner==='manual'?'手动添加':'已移除的来源'),rows:special.filter(s=>sourceOwner(s)===owner)})),[special,settings,giftSources,c]);
+ const normalCapacity=settings.capacity,knownCapacity=useMemo(()=>knownSpellCapacity(c),[c]);
  const ordinaryVisible=normalCapacity>0||count>0;
- const showPrepared=bookRitualGroups(c).some(group=>group.spells.length>0)||ordinaryVisible||editing&&(groups.length>0||sourceGroups.length>0)||groups.some(g=>g.capacity>0||g.slots.some(Boolean))||sourceGroups.some(g=>g.rows.length>0||sourceCapacity(c,g.owner).total>0)||knownCapacity>0||knownActive.length>0;
+ const hasBookRituals=useMemo(()=>bookRitualGroups(c).some(group=>group.spells.length>0),[c]);
+ const showPrepared=useMemo(()=>hasBookRituals||ordinaryVisible||editing&&(groups.length>0||sourceGroups.length>0)||groups.some(g=>g.capacity>0||g.slots.some(Boolean))||sourceGroups.some(g=>g.rows.length>0||sourceCapacity(c,g.owner).total>0)||knownCapacity>0||knownActive.length>0,[hasBookRituals,ordinaryVisible,editing,groups,sourceGroups,c,knownCapacity,knownActive]);
  useEffect(()=>{setCollapsed({});setFocused(undefined);},[c.id]);
  useLayoutEffect(()=>{const node=preparedRoot.current;if(!node)return;const measure=()=>{if(node.isConnected)setPreparedHeight(node.scrollHeight);};const observer=new ResizeObserver(measure);observer.observe(node);measure();return()=>observer.disconnect();},[showPrepared,c.id]);
  const detailRow=spells.find(s=>s.id===detail),detailConfig=detailRow?settings.special?.[detailRow.id]:undefined;const detailLimited=detailRow?limitedDisplayBalance(c,detailRow.id):undefined;

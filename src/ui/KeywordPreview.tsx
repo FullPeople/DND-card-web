@@ -2,7 +2,7 @@ import {ToolBoundary} from './ToolBoundary';
 
 
 
-import {lazy,Suspense,useEffect,useRef,useState,type ReactNode} from 'react';
+import {lazy,Suspense,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import { createPortal } from 'react-dom';
 import type {Entry} from '../core/model';
 
@@ -119,7 +119,25 @@ export function KeywordPreview({ children, resolve, open, sheetPreview, sheetCom
       pane.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, point.y + h + 18 < innerHeight ? point.y + 18 : point.y - h - 14))}px`;
     });
   }
-  return <ReferenceContext.Provider value={{ show, move, leave, close, resolve:(reference,kind)=>sheetCallbacks.current.resolve(reference,kind), commit:(anchor,reference,kind,entry)=>{if(!anchor.closest('.paper,[data-wiki-preview]')||!sheetCallbacks.current.sheetCommit)return false;const found=sheetCallbacks.current.resolve(reference,kind)||entry;if(!found)return false;sheetCallbacks.current.sheetCommit(found);return true;}, active: visiblePreview?.anchor, activeId: visiblePreview?.id }}>
+  const actionsRef = useRef({ show, move, leave, close });
+  actionsRef.current = { show, move, leave, close };
+  const contextValue = useMemo(() => ({
+    show: (anchor: HTMLElement, reference: string, kind?: string, point?: Point, override?: Entry, sourceLabel?: string) => actionsRef.current.show(anchor, reference, kind, point, override, sourceLabel),
+    move: (anchor: HTMLElement, point: Point) => actionsRef.current.move(anchor, point),
+    leave: () => actionsRef.current.leave(),
+    close: () => actionsRef.current.close(),
+    resolve: (reference: string, kind?: string) => sheetCallbacks.current.resolve(reference, kind),
+    commit: (anchor: HTMLElement, reference: string, kind?: string, entry?: Entry) => {
+      if (!anchor.closest('.paper,[data-wiki-preview]') || !sheetCallbacks.current.sheetCommit) return false;
+      const found = sheetCallbacks.current.resolve(reference, kind) || entry;
+      if (!found) return false;
+      sheetCallbacks.current.sheetCommit(found);
+      return true;
+    },
+    active: visiblePreview?.anchor,
+    activeId: visiblePreview?.id,
+  }), [visiblePreview?.anchor, visiblePreview?.id]);
+  return <ReferenceContext.Provider value={contextValue}>
     {children}
     {createPortal(<>{visiblePinned.length > 0 && <div className="tooltip-backdrop" data-testid="tooltip-backdrop" onPointerDown={e => { backdropPressed.current = true; e.preventDefault(); e.stopPropagation(); }} onPointerUp={e => { e.preventDefault(); e.stopPropagation(); if (e.button !== 0 && backdropPressed.current) { backdropPressed.current = false; suppressUntil.current = Date.now() + 800; clear(); } }} onClick={e => { e.preventDefault(); e.stopPropagation(); clear(); }} onContextMenu={e => e.preventDefault()} onWheel={e => e.stopPropagation()}/>}{(visiblePinned.length>0||visiblePreview)&&<ToolBoundary key={visiblePinned[0]?.id||visiblePreview?.id} label="条目说明" close={clear}><Suspense fallback={<aside className="keyword-preview" role="tooltip" style={{left:Math.max(8,Math.min(innerWidth-300,(visiblePreview?.point.x||8)+16)),top:Math.max(8,Math.min(innerHeight-100,(visiblePreview?.point.y||8)+18)),zIndex:(visiblePreview?.layer||100)+1}}>正在加载条目说明…</aside>}>{visiblePinned.map((value, index) => <Pane key={value.id} value={value} pinned index={index} keep={keep} leave={leave} open={open}/>)}{visiblePreview && <Pane key={visiblePreview.id} value={visiblePreview} pinned={false} index={visiblePinned.length} keep={keep} leave={leave} open={open}/>}</Suspense></ToolBoundary>}</>, document.body)}
   </ReferenceContext.Provider>;

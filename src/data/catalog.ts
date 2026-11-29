@@ -105,12 +105,14 @@ async function loadCatalogSources(onBatch: (entries: Entry[]) => void, onProgres
   publish();
   let spellLookup: Raw = {}; let lookupRevision = '';
   const indexes=['class','spells','bestiary'].map(category=>({category,result:read(`data/${category}/index.json`).then(value=>({value}),error=>({error}))}));
-  try {
-    const lookup = await read('data/generated/gendata-spell-source-lookup.json');
-    spellLookup = lookup.body; lookupRevision = lookup.revision; if (lookup.cached) progress.cached++;
-    if (lookup.warning) failed('data/generated/gendata-spell-source-lookup.json','法术职业索引',lookup.warning);
-  } catch (error) { if (signal.aborted) return; failed('data/generated/gendata-spell-source-lookup.json','法术职业索引',error); }
-  progress.done++;publish();
+  const lookupTask = (async () => {
+    try {
+      const lookup = await read('data/generated/gendata-spell-source-lookup.json');
+      spellLookup = lookup.body; lookupRevision = lookup.revision; if (lookup.cached) progress.cached++;
+      if (lookup.warning) failed('data/generated/gendata-spell-source-lookup.json','法术职业索引',lookup.warning);
+    } catch (error) { if (signal.aborted) return; failed('data/generated/gendata-spell-source-lookup.json','法术职业索引',error); }
+    progress.done++; publish();
+  })();
   for (const {category,result} of indexes) {
     try {
       const response=await result;if('error' in response)throw response.error;
@@ -123,12 +125,14 @@ async function loadCatalogSources(onBatch: (entries: Entry[]) => void, onProgres
   }
   // All required index requests have already started; collect their failures
   // before pausing, so the retry list never loses an in-flight index.
-  if(paused())return;
+  if(paused()){await lookupTask;return;}
   for(const file of ['spells-phb.json','spells-xphb.json']){const path=`data/spells/${file}`;if(!paths.includes(path))paths.push(path);}
   progress.total=paths.length+4;
-  // Core player creation & sheet rulebooks first, then player expansions, then bestiary.
+  // Core character-creation books/classes/races/backgrounds/feats stream immediately
+  // without waiting on the spell lookup table; spells await lookupTask before hydration.
   const pathTier = (p: string) =>
-    /^(data\/(books|races|backgrounds|feats|items-base|items|conditionsdiseases|skills|languages|actions|senses|variantrules|optionalfeatures)\.json|data\/class\/class-[\w-]+\.json|data\/spells\/spells-(x?phb|tce|xge)\.json)$/i.test(p) ? 0 :
+    /^(data\/(books|races|backgrounds|feats|conditionsdiseases|skills|languages|actions|senses|optionalfeatures)\.json|data\/class\/class-[\w-]+\.json)$/i.test(p) ? -1 :
+    /^(data\/(items-base|items|variantrules)\.json|data\/spells\/spells-(x?phb|tce|xge)\.json)$/i.test(p) ? 0 :
     p.startsWith('data/bestiary/') ? 2 : 1;
   paths.sort((a, b) => pathTier(a) - pathTier(b));
   const monsters: Raw[]=[],monsterRevisions:string[]=[];let monsterTemplates:Raw[]=[],legendaryGroups:Raw[]=[];
@@ -138,6 +142,7 @@ async function loadCatalogSources(onBatch: (entries: Entry[]) => void, onProgres
     while (cursor < paths.length && !signal.aborted && !transport.paused) {
       const path = paths[cursor++];
       try {
+        if (path.startsWith('data/spells/')) await lookupTask;
         const result = await read(path);
         if (signal.aborted) return;
         if (result.cached) progress.cached++;
@@ -149,11 +154,13 @@ async function loadCatalogSources(onBatch: (entries: Entry[]) => void, onProgres
         if(result.body.monsterTemplate)monsterTemplates=result.body.monsterTemplate;
         if(result.body.legendaryGroup)legendaryGroups=result.body.legendaryGroup;
         const normalized = await normalizer.normalize(result.body, result.revision);
-        onBatch(normalized.map(entry=>hydrateSpellLookup(entry,spellLookup,lookupRevision)));
+        if (normalized.some(entry => entry.kind === 'spell')) await lookupTask;
+        onBatch(normalized.map(entry=>entry.kind==='spell'?hydrateSpellLookup(entry,spellLookup,lookupRevision):entry));
       } catch (error) { if (signal.aborted || error instanceof CatalogPausedError) return; failed(path,path,error); }
       progress.done++; progress.label = path.replace('data/', ''); publish();
     }
   }));
+  await lookupTask;
   if(!signal.aborted && monsters.length){
     onBatch(await normalizer.normalize({monster:monsters,monsterTemplate:monsterTemplates,legendaryGroup:legendaryGroups},await hashJson(monsterRevisions.sort()),'kiwee','monsters'));
   }

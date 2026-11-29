@@ -296,7 +296,7 @@ export function preserveClassChoiceGrants(c:Character,catalog:Entry[]):boolean{
    if(!parent&&saved.entry.kind==='feature'&&saved.grantKey?.startsWith('ref:')){
     const owner=c.selections.find(row=>row.id===saved.parentId&&row.id===choice.ownerId&&row.entry.kind==='class'),ref=saved.grantKey.slice(4),at=Number(ref.split('|')[3]);
     const declared=blocks(owner?.entry.raw.classFeatures).some(raw=>(typeof raw==='string'?raw:raw?.classFeature)===ref);
-    if(owner&&declared&&Number.isSafeInteger(at)&&at>=1&&owner.level>=at&&selectionActive(c,owner)&&selectionEffectsAllowed(c,saved.entry)&&!c.dismissedFeatures?.includes(`${owner.id}|${saved.grantKey}`)&&resolveEntryReference(ref,[saved.entry,...catalog],'feature')?.id===saved.entry.id)restoreParent=structuredClone(saved);
+    if(owner&&declared&&Number.isSafeInteger(at)&&at>=1&&owner.level>=at&&selectionActive(c,owner)&&selectionEffectsAllowed(c,saved.entry)&&!c.dismissedFeatures?.includes(`${owner.id}|${saved.grantKey}`)&&(resolveEntryReference(ref,[saved.entry],'feature')||resolveEntryReference(ref,catalog,'feature'))?.id===saved.entry.id)restoreParent=structuredClone(saved);
    }
   }
   if(!parent&&!restoreParent||parent&&!selectionActive(c,parent))continue;
@@ -334,7 +334,8 @@ export function syncChoiceContent(c:Character,catalog:Entry[]){
 }
 
 export function equipmentCandidates(type:string,owner:Entry,catalog:Entry[]){
- return catalog.filter(e=>e.kind==='item'&&(e.edition==='both'||e.edition===owner.edition)&&(
+ const pool=catalog.length>64?(entryKindIndex(catalog).get('item')||[]):catalog;
+ return pool.filter(e=>e.kind==='item'&&(e.edition==='both'||e.edition===owner.edition)&&(
   type==='weaponMartial'?e.raw.weaponCategory==='martial':type==='weaponSimple'?e.raw.weaponCategory==='simple':
   type==='toolArtisan'?String(e.raw.type||'').split('|')[0]==='AT':type==='instrumentMusical'?String(e.raw.type||'').split('|')[0]==='INS':type==='setGaming'?String(e.raw.type||'').split('|')[0]==='GS':
   type==='focusSpellcastingHoly'?e.raw.scfType==='holy':type==='focusSpellcastingArcane'?e.raw.scfType==='arcane':
@@ -348,6 +349,7 @@ export function claimStartingEquipment(c:Character,id:string,value:string,catalo
  if(!choice.options.some(o=>o.value===value))throw Error('起始装备方案不可用。');
  const sourceOwned=['background','race'].includes(owner.entry.kind),parts=sourceOwned?sourceEquipmentParts(owner.entry,choice.equipmentIndex!,value,picks):[],received=sourceEquipmentAlreadyReceived(c,owner),skipped=new Set<number>();let offset=0;for(const part of parts){for(let n=0;n<part.items.length;n++)if(received.has(part.key))skipped.add(offset+n);offset+=part.items.length;}
  const items=equipmentPackage(owner.entry,choice.equipmentIndex!,value,picks,true),grants:{entry:Entry;quantity:number}[]=[],claimedIds:string[]=[];let money=0;
+ const selectedEntries=c.selections.map(s=>s.entry);
  for(const [index,item] of items.entries()){
   if(skipped.has(index))continue;
   validateEquipmentItem(item);
@@ -355,7 +357,7 @@ export function claimStartingEquipment(c:Character,id:string,value:string,catalo
   const quantity=Number(item.quantity??1);if(!Number.isSafeInteger(quantity)||quantity<1||quantity>3000)throw Error('装备数量无效。');
   if(item.equipmentType){for(let n=0;n<quantity;n++){const entry=equipmentCandidates(item.equipmentType,owner.entry,catalog).find(e=>e.id===picks[`${index}:${n}`]);if(!entry)throw Error(`请先选择 ${equipmentTypeLabel(item.equipmentType)} 的具体装备。`);grants.push({entry,quantity:1});}continue;}
   const ref=typeof item==='string'?item:item.item;
-  if(ref||item.special){const found=ref?resolveEntryReference(ref,[...c.selections.map(s=>s.entry),...catalog],'item'):undefined;if(ref)validateEquipmentReference(owner.entry,ref,found);const entry=found||{...owner.entry,id:`${owner.entry.id}#claimed:${ref||item.special}`,kind:'item' as const,name:item.special||String(ref).split('|')[0],english:item.special||String(ref).split('|')[0],entries:[`起始装备记录：${ref||item.special}`],raw:{_equipmentRef:ref},effects:undefined,choices:undefined};grants.push({entry,quantity});}
+  if(ref||item.special){const found=ref?(resolveEntryReference(ref,selectedEntries,'item')||resolveEntryReference(ref,catalog,'item')):undefined;if(ref)validateEquipmentReference(owner.entry,ref,found);const entry=found||{...owner.entry,id:`${owner.entry.id}#claimed:${ref||item.special}`,kind:'item' as const,name:item.special||String(ref).split('|')[0],english:item.special||String(ref).split('|')[0],entries:[`起始装备记录：${ref||item.special}`],raw:{_equipmentRef:ref},effects:undefined,choices:undefined};grants.push({entry,quantity});}
   if(item.value!==undefined||item.containsValue!==undefined){const coins=Number(item.value??item.containsValue??0)/100;if(!Number.isFinite(coins)||coins<0||coins>1000000)throw Error('起始金币数值无效。');money+=coins;}
   else if(!ref&&!item.special)throw Error('起始装备结构尚未支持，请查阅来源资料。');
  }

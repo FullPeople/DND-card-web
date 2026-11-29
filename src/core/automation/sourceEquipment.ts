@@ -60,13 +60,14 @@ export function validateEquipmentReference(owner:Entry,reference:string,target?:
  * still require the existing explicit equipment chooser. */
 function grantParts(c:Character,owner:Selection,parts:EquipmentPart[],catalog:Entry[],receipt:SourceEquipmentReceipt):void{
  const grants:{entry:Entry;quantity:number}[]=[];let money=0;
+ const selectedEntries=c.selections.map(row=>row.entry);
  for(const part of parts)for(const item of part.items){
   validateEquipmentItem(item);
   if(item==null||typeof item!=='string'&&typeof item!=='object')throw Error('起始装备结构尚未支持，请查阅来源资料。');
   const quantity=Number(item.quantity??1);if(!Number.isSafeInteger(quantity)||quantity<1||quantity>3000)throw Error('装备数量无效。');
   if(item.equipmentType)throw Error('此装备类别需要先在选择工作区指定具体装备。');
   const ref=typeof item==='string'?item:item.item;
-  if(ref||item.special){const found=ref?resolveEntryReference(ref,[...c.selections.map(row=>row.entry),...catalog],'item'):undefined;if(ref)validateEquipmentReference(owner.entry,ref,found);const name=item.special||String(ref).split('|')[0];const entry=found||{...owner.entry,id:`${owner.entry.id}#claimed:${ref||name}`,kind:'item' as const,name,english:name,entries:[`起始装备记录：${ref||name}`],raw:ref?{_equipmentRef:ref}:{},effects:undefined,choices:undefined};grants.push({entry,quantity});}
+  if(ref||item.special){const found=ref?(resolveEntryReference(ref,selectedEntries,'item')||resolveEntryReference(ref,catalog,'item')):undefined;if(ref)validateEquipmentReference(owner.entry,ref,found);const name=item.special||String(ref).split('|')[0];const entry=found||{...owner.entry,id:`${owner.entry.id}#claimed:${ref||name}`,kind:'item' as const,name,english:name,entries:[`起始装备记录：${ref||name}`],raw:ref?{_equipmentRef:ref}:{},effects:undefined,choices:undefined};grants.push({entry,quantity});}
   if(item.value!==undefined||item.containsValue!==undefined){const amount=Number(item.value??item.containsValue)/100;if(!Number.isFinite(amount)||amount<0||amount>1000000)throw Error('起始金币数值无效。');money+=amount;}
   else if(!ref&&!item.special)throw Error('起始装备结构尚未支持，请查阅来源资料。');
  }

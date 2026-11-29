@@ -1,4 +1,5 @@
 import {selectionAllowed,type Character,type Entry,type Selection} from './model';
+import {entryKindIndex} from './entryNameIndex';
 import {parentClass,featureOwner} from './featureOwnership';
 import {automationEnabled} from './automation/state';
 import {optionalClassSpellListDecision} from './automation/optionalClassSpellLists';
@@ -77,7 +78,15 @@ export function spellOnCurrentClassList(c:Character,entry:Entry,profile:CasterPr
 /** Full-list access is a read-only projection. Only an actually prepared spell is stored on the card. */
 export function availableClassSpells(c:Character,entries:Entry[]):Entry[]{
  const profiles=casterProfiles(c);
- return entries.filter(e=>e.kind==='spell'&&selectionAllowed(c,e)&&profiles.some(p=>spellOnCurrentClassList(c,e,p)&&(Number(e.raw.level)===0?fullCantripList(p):Number(e.raw.level)>0&&p.mode==='prepared'&&p.pool==='list'&&Number(e.raw.level)<=p.maxLevel)));
+ if(!profiles.length)return [];
+ const profileMeta=profiles.map(p=>({p,fullCantrip:fullCantripList(p),preparedList:p.mode==='prepared'&&p.pool==='list'}));
+ if(profileMeta.every(m=>!m.fullCantrip&&!m.preparedList))return [];
+ const pool=entries.length>64?(entryKindIndex(entries).get('spell')||[]):entries;
+ return pool.filter(e=>{
+  if(e.kind!=='spell'||!selectionAllowed(c,e))return false;
+  const lvl=Number(e.raw.level);
+  return profileMeta.some(({p,fullCantrip,preparedList})=>(lvl===0?fullCantrip:lvl>0&&preparedList&&lvl<=p.maxLevel)&&spellOnCurrentClassList(c,e,p));
+ });
 }
 
 /** Capabilities come from the source's casting model, never its translated name. */

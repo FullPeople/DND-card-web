@@ -85,11 +85,12 @@ const MemoLibraryDocument=memo(function LibraryDocumentContent({ entry, entries,
   for (const s of sections) { if (s.depth > parentDepth) hidden.add(s.id); else parentDepth = Infinity; if (effectiveCollapsed.includes(s.id) && !hidden.has(s.id)) parentDepth = s.depth; }
   useEffect(() => {
     const container=ref.current?.closest<HTMLElement>('.entry-detail');if(!container||!navigation.length)return;
-    let frame=0, active='', offsets:{id:string;top:number}[]=[];
-    const measure=()=>{const top=container.getBoundingClientRect().top;offsets=[...(ref.current?.querySelectorAll<HTMLElement>('[data-section]')||[])].filter(node=>!showSubclasses||navigation.some(s=>s.id===node.dataset.section)).map(node=>({id:node.dataset.section!,top:node.getBoundingClientRect().top-top+container.scrollTop}));update();};
+    let frame=0, measureFrame=0, active='', offsets:{id:string;top:number}[]=[];
+    const measureNow=()=>{const top=container.getBoundingClientRect().top;offsets=[...(ref.current?.querySelectorAll<HTMLElement>('[data-section]')||[])].filter(node=>!showSubclasses||navigation.some(s=>s.id===node.dataset.section)).map(node=>({id:node.dataset.section!,top:node.getBoundingClientRect().top-top+container.scrollTop}));update();};
+    const scheduleMeasure=()=>{if(measureFrame)return;measureFrame=requestAnimationFrame(()=>{measureFrame=0;measureNow();});};
     const update=()=>{if(frame)return;frame=requestAnimationFrame(()=>{frame=0;const top=container.scrollTop+(container.querySelector('.detail-frozen')?.clientHeight||0)+14;let lo=0,hi=offsets.length;while(lo<hi){const mid=(lo+hi)>>1;if(offsets[mid].top<=top)lo=mid+1;else hi=mid;}const id=offsets[Math.max(0,lo-1)]?.id||'';if(id===active)return;ref.current?.querySelector('.document-nav button.active')?.classList.remove('active');ref.current?.querySelector(`[data-nav-section="${CSS.escape(id)}"]`)?.classList.add('active');active=id;});};
-    const observer=new ResizeObserver(measure);observer.observe(ref.current!);container.addEventListener('scroll',update,{passive:true});measure();
-    return()=>{cancelAnimationFrame(frame);observer.disconnect();container.removeEventListener('scroll',update);};
+    const observer=new ResizeObserver(scheduleMeasure);observer.observe(ref.current!);container.addEventListener('scroll',update,{passive:true});scheduleMeasure();
+    return()=>{cancelAnimationFrame(frame);cancelAnimationFrame(measureFrame);observer.disconnect();container.removeEventListener('scroll',update);};
   }, [entry.id, sections, collapsed]);
   const jumpFrame = useRef(0);
   function go(id: string, revealOnly = false) {

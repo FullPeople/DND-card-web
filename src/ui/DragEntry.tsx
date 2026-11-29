@@ -64,14 +64,14 @@ export function EntryDragProvider({ character, receive, children, editing=false,
       }
     });
   }
-  function applicationTargets(item:Entry):EntryApplicationTarget[]{
+  const applicationTargets = useCallback((item:Entry):EntryApplicationTarget[] => {
     if(entryDragIntent(item)!=='training')return [];
     return [...zones.current].filter(([,zone])=>isActiveSheetTarget(zone.element)&&zone.training&&!zone.wholePaper&&!!zone.onReceive&&compatible(latest.current.character,item,zone,'training')).map(([id,zone])=>({id,label:zone.element.querySelector('dt')?.textContent||'装备训练',apply:()=>{
       const state=latest.current,current=zones.current.get(id);
       if(state.disabledReason||!state.editing||!current||!isActiveSheetTarget(current.element)||!compatible(state.character,item,current,'training')){window.dispatchEvent(new CustomEvent('workbench-error',{detail:state.disabledReason||'当前填写位置或编辑权限已改变，请重新选择。'}));return;}
       current.onReceive?.(item);window.dispatchEvent(new CustomEvent('workbench-error',{detail:`已填入「${item.name}」的${zone.element.querySelector('dt')?.textContent||'熟练项'}记录。`}));
     }}));
-  }
+  }, []);
   const startDrag = useCallback((event: PointerEvent, item: Entry) => start(event, item), [preservePage, format]);
   const dragValue = useMemo(() => ({ editing, preservePage, entry, intent, character, hoverTab, register, start: startDrag }), [editing, preservePage, entry, intent, character, hoverTab, register, startDrag]);
   return <DragContext.Provider value={dragValue}><EntryApplicationContext.Provider value={applicationTargets}>{children}</EntryApplicationContext.Provider></DragContext.Provider>;

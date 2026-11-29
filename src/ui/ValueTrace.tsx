@@ -1,4 +1,4 @@
-import {createContext,useContext,useLayoutEffect,useMemo,useRef,useState,type ReactNode,type CSSProperties} from 'react';
+import {createContext,useCallback,useContext,useLayoutEffect,useMemo,useRef,useState,type ReactNode,type CSSProperties} from 'react';
 import {isActiveSheetTarget} from '../platform/activeSheet';
 import {CloseIcon} from './icons';
 import {createPortal} from 'react-dom';
@@ -22,8 +22,12 @@ export function traceForInput(context:Context,label:string,value:number,change:(
 export function ValueTraceProvider({c,d,enabled=true,children}:{c:Character;d:Derived;enabled?:boolean;children:ReactNode}){
  const active=useRetainedCardActive();enabled=enabled&&active;
  const [opened,setOpened]=useState<{element:HTMLElement;model:TraceModel;id:number;focusRequest:number}>(),serial=useRef(0);
+ const open=useCallback((element:HTMLElement,model:TraceModel)=>{
+  setOpened(previous=>previous?.element===element?{...previous,focusRequest:previous.focusRequest+1}:{element,model,id:++serial.current,focusRequest:0});
+ },[]);
+ const contextValue=useMemo(()=>enabled?{c,d,open}:undefined,[enabled,c,d,open]);
  useLayoutEffect(()=>setOpened(undefined),[c.id,enabled]);
- return <ValueTraceContext.Provider value={enabled?{c,d,open:(element,model)=>setOpened(previous=>previous?.element===element?{...previous,focusRequest:previous.focusRequest+1}:{element,model,id:++serial.current,focusRequest:0})}:undefined}>{children}{opened&&enabled&&<TracePanel key={opened.id} element={opened.element} model={opened.model} focusRequest={opened.focusRequest} c={c} d={d} close={()=>setOpened(undefined)}/>}</ValueTraceContext.Provider>;
+ return <ValueTraceContext.Provider value={contextValue}>{children}{opened&&enabled&&<TracePanel key={opened.id} element={opened.element} model={opened.model} focusRequest={opened.focusRequest} c={c} d={d} close={()=>setOpened(undefined)}/>}</ValueTraceContext.Provider>;
 }
 export function TraceValue({target,label,value,children}:{target:string;label:string;value:number;children:ReactNode}){
  const context=useContext(ValueTraceContext);
