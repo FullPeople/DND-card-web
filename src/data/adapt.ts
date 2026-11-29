@@ -1,4 +1,4 @@
-import { ABILITIES, type Raw } from '../core/model';
+import { ABILITIES, type Raw } from '../core/characterSchema';
 import {proficiencyText,startingProficiencyEntries} from '../core/proficiencyText';
 
 /** Inheritance is resolved only for documented simple subrace fields. Complex

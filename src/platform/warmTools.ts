@@ -1,4 +1,5 @@
-import {afterPaint} from './afterPaint';
+import {standalone} from './buildMode';
+import {startupPhase,STARTUP_EVENT} from './startup';
 import {preloadModules,type PreloadTask} from './preloadQueue';
 import {ruleOptionsPanel,sourceSettingsPanel,roomRulesPanel,transferPanel,announcementPanel} from '../ui/deferredPanels';
 const tools:PreloadTask[]=[
@@ -6,7 +7,7 @@ const tools:PreloadTask[]=[
  {name:'来源设置',load:sourceSettingsPanel.preload},
  {name:'导入导出',load:transferPanel.preload},
  {name:'公告',load:announcementPanel.preload},
- {name:'房间规则',load:roomRulesPanel.preload},
+ ...(!standalone?[{name:'房间规则',load:roomRulesPanel.preload}]:[]),
  {name:'角色各页',load:()=>import('../ui/CharacterPages')},
  {name:'法术页',load:()=>import('../ui/SpellsPage')},
  {name:'背包页',load:()=>import('../ui/InventoryPage')},
@@ -22,10 +23,24 @@ const tools:PreloadTask[]=[
  {name:'自定义条目',load:()=>import('../ui/PersonalEntries')},
  {name:'旧卡核对',load:()=>import('../ui/CardMigration')},
 ];
+function constrainedNetwork(){
+ const conn=(navigator as Navigator&{connection?:{saveData?:boolean;effectiveType?:string}}).connection;
+ return !!conn&&(conn.saveData===true||/^(slow-)?2g|3g$/i.test(conn.effectiveType||''));
+}
 let started=false;
-const start=()=>{
- if(started||new URLSearchParams(location.search).get('legacyViewer')==='1')return;
+function scheduleWarm(){
+ if(started||new URLSearchParams(location.search).get('legacyViewer')==='1'||constrainedNetwork())return;
  started=true;
- afterPaint(()=>{void preloadModules(tools,result=>window.dispatchEvent(new CustomEvent('dnd-card-tool-warm',{detail:result}))).then(()=>window.dispatchEvent(new Event('dnd-card-tools-warm')));});
+ // Let initial cardRuntime, WikiUi and catalog worker settle first before warming secondary modal chunks.
+ setTimeout(()=>{
+  const launch=()=>{void preloadModules(tools,result=>window.dispatchEvent(new CustomEvent('dnd-card-tool-warm',{detail:result}))).then(()=>window.dispatchEvent(new Event('dnd-card-tools-warm')));};
+  if(typeof requestIdleCallback==='function')requestIdleCallback(launch,{timeout:2500});
+  else launch();
+ },1200);
+}
+const start=()=>{
+ if(startupPhase()==='complete'){scheduleWarm();return;}
+ const onStartup=()=>{if(startupPhase()==='complete'){window.removeEventListener(STARTUP_EVENT,onStartup);scheduleWarm();}};
+ window.addEventListener(STARTUP_EVENT,onStartup);
 };
 window.addEventListener('dnd-card-ready',start,{once:true});

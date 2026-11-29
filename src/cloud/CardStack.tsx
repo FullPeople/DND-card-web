@@ -1,6 +1,6 @@
 import {lazy,Suspense,useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
-import type {Character} from '../core/model';
-import {exportCharacter} from '../core/export';
+import type {Character} from '../core/characterSchema';
+import {exportCharacter} from '../core/characterExportEnvelope';
 import {readCloudCard,CloudRequestError,type CardSummary} from './api';
 import './gallerySheet.css';
 import './galleryPresentation.css';

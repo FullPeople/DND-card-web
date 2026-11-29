@@ -6,15 +6,13 @@ import {spellState,spellValues,inventoryState,carriedWeight} from './characterDe
 import {belongsToClass} from './sheet';
 import { ABILITIES, ABILITY_LABELS, KIND_LABELS, SIZE_LABELS, SKILLS, selectionAllowed, selectionEffectsAllowed, signed, type Character, type Derived, type RulePack } from './model';
 import { choiceLabel } from './engine';
-export const exportCharacter = (c: Character) => ({ format: 'dnd-card-web', version: 1, exportedAt: new Date().toISOString(), character: c });
+export { exportCharacter, exportCharacters, exportRulePack } from './characterExportEnvelope';
 // File exchange retains native identities; the live legacy projection stays small.
 export function exportLinkedOwlbear(c:Character,d:Derived){
   const native=structuredClone(c);if(native.externalSnapshot&&typeof native.externalSnapshot==='object')delete native.externalSnapshot.dnd_card_web;
   const legacy=exportOwlbear(c,d);delete legacy.web_resource_widgets;delete legacy.web_quickbar_attacks;
   return {...legacy,dnd_card_web:native};
 }
-export const exportCharacters = (characters:Character[]) => ({format:'dnd-card-web-collection',version:1,exportedAt:new Date().toISOString(),characters});
-export const exportRulePack = (pack: RulePack) => ({ ...pack, entries: pack.entries.map(e => ({ id: e.id.slice(pack.id.length + 1), kind: e.kind, name: e.name, english: e.english, entries: e.entries, raw: e.raw, effects: e.effects || [], choices: e.choices || [] })) });
 export function exportOwlbear(c: Character, d: Derived) {
   const active = c.selections.filter(s => selectionAllowed(c, s.entry));
   const entryName = (kind: string) => active.find(s => s.entry.kind === kind)?.entry.name || null;

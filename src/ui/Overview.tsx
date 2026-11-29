@@ -1,6 +1,7 @@
 import {runtimeValueEdit} from '../core/runtimeCharacterEdit';
 import {sheetFillingReviewed} from '../core/automation/choices';
 import {cloudFeaturesEnabled} from '../cloud/availability';
+import {standalone} from '../platform/buildMode';
 import {useReadViewMemo} from './useReadViewMemo';
 import {catalogTrainingIndex} from './catalogTrainingIndex';
 import {OverviewChoiceOverlay} from './OverviewChoiceOverlay';
@@ -58,8 +59,9 @@ const sizes: Record<string, string> = { T: '微型', S: '小型', M: '中型', L
 export function Overview({ catalog=[], statusRibbon, readOnly=false, addEntry, c, d, edit, browse, inspect, onLink, openResources, openQuickbar, openHp, pinDrop }: Props) {
   const editing = useContext(SheetEditContext),screen=useSheetRenderMode()==='screen';
   const mechanics=useSheetMechanics(c);
-  const spells = useReadViewMemo(cloudFeaturesEnabled,()=>spellState(c,d),[mechanics,d]);
-  const readySpells=useReadViewMemo(cloudFeaturesEnabled,()=>c.selections.filter(row=>row.entry.kind==='spell'&&spellIsReady(c,row,spells)),[mechanics,spells]);
+  const memoViews=standalone||cloudFeaturesEnabled;
+  const spells = useReadViewMemo(memoViews,()=>spellState(c,d),[mechanics,d]);
+  const readySpells=useReadViewMemo(memoViews,()=>c.selections.filter(row=>row.entry.kind==='spell'&&spellIsReady(c,row,spells)),[mechanics,spells]);
   const choices=useSheetChoices(c,catalog);
   const trainingNames=useMemo(()=>catalogTrainingIndex(catalog),[catalog]);
   const [trainingEditor, setTrainingEditor] = useState(false);
@@ -99,7 +101,7 @@ export function Overview({ catalog=[], statusRibbon, readOnly=false, addEntry, c
       {a === 'dex' && (screen || editing || c.jackOfAllTrades) && <label className={`jack-of-all-trades ${screen&&!editing&&!c.jackOfAllTrades?'jack-reserved':''}`}><input type="checkbox" aria-label="万事通" disabled={!editing} checked={!!c.jackOfAllTrades} onChange={e => edit(draft => { draft.jackOfAllTrades = e.target.checked; })}/><span>万事通</span></label>}
     </SheetCell>;
   }
-  const training=useReadViewMemo(cloudFeaturesEnabled,()=>{
+  const training=useReadViewMemo(memoViews,()=>{
   const activeTraining=c.selections.filter(s=>selectionActive(c,s)&&(!s.grantKey?.startsWith('choice:')||c.automation?.enabled));
   return [['护甲', 'armor'], ['武器', 'weapons'], ['工具', 'tools'], ['语言', 'languages']].map(([label, key]) => {
     const names: Record<string, string> = { common: '通用语', elvish: '精灵语' };

@@ -81,7 +81,7 @@ export function yieldCardPreparation(signal:AbortSignal,idle=false):Promise<void
   const finish=()=>{signal.removeEventListener('abort',abort);resolve();};
   const abort=()=>{cancel();reject(aborted());};
   if(idle&&typeof requestIdleCallback==='function'){
-   const id=requestIdleCallback(finish,{timeout:1500});cancel=()=>cancelIdleCallback(id);
+   const id=requestIdleCallback(finish,{timeout:48});cancel=()=>cancelIdleCallback(id);
   }else{const id=setTimeout(finish,0);cancel=()=>clearTimeout(id);}
   signal.addEventListener('abort',abort,{once:true});
  });

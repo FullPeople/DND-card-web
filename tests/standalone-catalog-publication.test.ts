@@ -62,3 +62,21 @@ it('keeps the prepared context coherent when navigation precedes the deferred ca
  const navigated={...basis,sources:prepared.sources};expect(preparedCatalogEntries(prepared,oldRaw,navigated)).toBe(prepared.entries);expect(preparedCatalogEntries(prepared,raw,navigated)).toBe(prepared.entries);
  expect(preparedCatalogEntries(prepared,oldRaw,{...navigated,custom:[...basis.custom]})).toBeUndefined();expect(preparedCatalogEntries(prepared,oldRaw,{...navigated,packs:[...basis.packs]})).toBeUndefined();expect(preparedCatalogEntries(prepared,oldRaw,{...navigated,monsters:false})).toBeUndefined();
 });
+
+it('reuses catalog indexes and unchanged card views across character-only edits while rebuilding on rule changes',async()=>{
+ const basis=setup(),checks=vi.fn(syncSourceSpells);
+ const first=await prepareStandaloneCatalog(raw,basis,{signal:new AbortController().signal,current:()=>basis,yield:pause,syncSourceSpells:checks});
+ expect(checks).toHaveBeenCalledTimes(3);
+ const editedCard={...basis.characters[0],abilities:{...basis.characters[0].abilities,str:18},revision:basis.characters[0].revision+1};
+ const nextBasis:CatalogBasis={...basis,characters:[editedCard,basis.characters[1],basis.characters[2]]};
+ const second=await prepareStandaloneCatalog(raw,nextBasis,{signal:new AbortController().signal,current:()=>nextBasis,yield:pause,syncSourceSpells:checks,reuse:first});
+ expect(second.entries).toBe(first.entries);
+ expect(second.views).toBe(first.views);
+ expect(second.names).toBe(first.names);
+ expect(second.references).toBe(first.references);
+ expect(checks).toHaveBeenCalledTimes(4);
+ const customChanged:CatalogBasis={...nextBasis,custom:[...nextBasis.custom]};
+ const rebuilt=await prepareStandaloneCatalog(raw,customChanged,{signal:new AbortController().signal,current:()=>customChanged,yield:pause,syncSourceSpells:checks,reuse:second});
+ expect(rebuilt.entries).not.toBe(second.entries);
+ expect(rebuilt.views).not.toBe(second.views);
+});

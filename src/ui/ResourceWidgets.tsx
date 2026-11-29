@@ -48,14 +48,15 @@ export function ResourceWidgets({c,rows,editing,enabled,gm,edit,manage,attacks,s
  function minimum(id:string){const module=modules.find(m=>m.id===id);return module?resourceModuleMinimum(module,all[id].style,all[id].contentScale):{w:3,h:3};}
  function begin(e:ReactPointerEvent,id:string,handle='move'){
   if(id===attackId||!writable||e.button!==0||!canvas.current)return;e.preventDefault();e.stopPropagation();cancel.current?.();if(!select(id)){suppressClick.current=true;setTimeout(()=>{suppressClick.current=false;},200);return;}onInteracting?.(true);
-  const rect=canvas.current.getBoundingClientRect(),start=all[id],original=current,x=e.clientX,y=e.clientY;let next=original,moved=false,targetPage=start.page,lastX=x,lastY=y,edgeTimer:ReturnType<typeof setTimeout>|undefined;
-  const apply=()=>{const dx=Math.round((lastX-x)/rect.width*12),dy=Math.round((lastY-y)/rect.height*(bands*6));let value:ResourceWidgetLayout;
+  const rect=canvas.current.getBoundingClientRect(),start=all[id],original=current,x=e.clientX,y=e.clientY;let next=original,moved=false,targetPage=start.page,lastX=x,lastY=y,edgeTimer:ReturnType<typeof setTimeout>|undefined,frame=0;
+  const compute=()=>{const dx=Math.round((lastX-x)/rect.width*12),dy=Math.round((lastY-y)/rect.height*(bands*6));let value:ResourceWidgetLayout;
    if(handle==='move'){const globalY=Math.max(0,Math.min(2999*6,start.page*6+start.y+dy));targetPage=Math.floor(globalY/6);value={...moveWidget(start,dx,0),page:targetPage,y:Math.min(6-start.h,globalY%6)};}
    else value={...moveWidget(start,dx,dy,handle,minimum(id)),page:targetPage};
-   next=arrange(original,id,value);setPreview(next);};
-  const onMove=(event:globalThis.PointerEvent)=>{if(event.pointerId!==e.pointerId)return;lastX=event.clientX;lastY=event.clientY;moved=moved||Math.abs(lastX-x)+Math.abs(lastY-y)>4;apply();};
-  const release=()=>{onInteracting?.(false);if(edgeTimer)clearTimeout(edgeTimer);setEdge('');window.removeEventListener('pointermove',onMove);window.removeEventListener('pointerup',finish);window.removeEventListener('pointercancel',abort);window.removeEventListener('keydown',escape);cancel.current=undefined;setPreview(undefined);};
-  const finish=(event:globalThis.PointerEvent)=>{if(event.pointerId!==e.pointerId)return;release();if(moved){suppressClick.current=true;const suppress=(event:MouseEvent)=>{event.preventDefault();event.stopPropagation();};document.addEventListener('click',suppress,{capture:true,once:true});setTimeout(()=>document.removeEventListener('click',suppress,true),100);persist(next);go(id===attackId?next.attacks.page:next.widgets[id].page);setTimeout(()=>{suppressClick.current=false;},0);}};
+   next=arrange(original,id,value);};
+  const apply=()=>{frame=0;compute();setPreview(next);};
+  const onMove=(event:globalThis.PointerEvent)=>{if(event.pointerId!==e.pointerId)return;lastX=event.clientX;lastY=event.clientY;moved=moved||Math.abs(lastX-x)+Math.abs(lastY-y)>4;if(!frame)frame=requestAnimationFrame(apply);};
+  const release=()=>{onInteracting?.(false);if(frame){cancelAnimationFrame(frame);frame=0;}if(edgeTimer)clearTimeout(edgeTimer);setEdge('');window.removeEventListener('pointermove',onMove);window.removeEventListener('pointerup',finish);window.removeEventListener('pointercancel',abort);window.removeEventListener('keydown',escape);cancel.current=undefined;setPreview(undefined);};
+  const finish=(event:globalThis.PointerEvent)=>{if(event.pointerId!==e.pointerId)return;if(moved)compute();release();if(moved){suppressClick.current=true;const suppress=(event:MouseEvent)=>{event.preventDefault();event.stopPropagation();};document.addEventListener('click',suppress,{capture:true,once:true});setTimeout(()=>document.removeEventListener('click',suppress,true),100);persist(next);go(id===attackId?next.attacks.page:next.widgets[id].page);setTimeout(()=>{suppressClick.current=false;},0);}};
   const abort=()=>{release();go(start.page);};const escape=(event:globalThis.KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();abort();}};
   cancel.current=release;window.addEventListener('pointermove',onMove);window.addEventListener('pointerup',finish);window.addEventListener('pointercancel',abort);window.addEventListener('keydown',escape);
  }

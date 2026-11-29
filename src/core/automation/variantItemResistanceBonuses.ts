@@ -4,11 +4,12 @@ import {activeEffectSelections} from './active';
 import {automationEnabled} from './state';
 import {armorType} from './equipment';
 import {sourceTextSha256} from './sourceTextSha256';
+import {ordinaryCanonicalIds} from './ordinaryCanonicalIds';
 import evidence from './variantItemResistanceBonusEvidence.json' with {type:'json'};
-import ordinary from './ordinarySpellCastingEvidence.json' with {type:'json'};
 
 export type VariantItemResistanceBonusRule=typeof evidence.rules[number];
-const rules=new Map(evidence.rules.map(rule=>[rule.id,rule])),canonical=new Set(ordinary.canonicalIds);
+let cachedRules:Map<string,VariantItemResistanceBonusRule>|undefined;
+const ensureRules=()=>cachedRules??=new Map(evidence.rules.map(rule=>[rule.id,rule]));
 const validIdentity=(value:unknown):value is string=>typeof value==='string'&&value.trim().length>0&&value.length<=2000&&!value.includes('\0');
 const validResistance=(value:unknown):value is ItemResistanceType=>['acid','cold','fire','force','lightning','necrotic','poison','psychic','radiant','thunder'].some(type=>type===value);
 const sorted=(value:any):any=>Array.isArray(value)?value.map(sorted):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().filter(key=>value[key]!==undefined).map(key=>[key,sorted(value[key])])):value;
@@ -18,15 +19,15 @@ export const variantItemResistanceBonusSnapshot=(value:unknown)=>sourceTextSha25
  * display names nor an arbitrary _variantIdentity grant mechanics. */
 export function variantItemResistanceBonusFamilyId(entry:Entry):string|undefined{
  if(!entry||typeof entry!=='object')return;
- const exact=typeof entry.id==='string'&&rules.get(entry.id);if(exact)return exact.id;
+ const exact=typeof entry.id==='string'&&ensureRules().get(entry.id);if(exact)return exact.id;
  const matches=evidence.rules.filter(rule=>rule.packId===entry.packId&&rule.source===entry.source&&rule.name===entry.name&&rule.english===entry.english);return matches.length===1?matches[0].id:undefined;
 }
 /** Exact generated whole-entry proof, including original base/template merged
  * fields, prepared variant identity and the actual canonical/App full forms.
  * It does not remove the separate plain-item accessor's variant rejection. */
 export function variantItemResistanceBonusRule(entry:Entry):VariantItemResistanceBonusRule|undefined{
- const id=variantItemResistanceBonusFamilyId(entry),rule=id&&rules.get(id),type=entry&&entry.raw&&typeof entry.raw==='object'&&!Array.isArray(entry.raw)?armorType(entry):undefined;
- if(!rule||entry.kind!=='item'||!validIdentity(entry.id)||typeof entry.revision!=='string'||!entry.revision.trim()||entry.revision.length>4000||entry.id!==rule.id&&canonical.has(entry.id)||entry.packId!==rule.packId||entry.source!==rule.source||entry.edition!==rule.edition||entry.name!==rule.name||entry.english!==rule.english||(entry.page??null)!==rule.page||!entry.raw||typeof entry.raw!=='object'||Array.isArray(entry.raw)||entry.raw._category!=='item'||entry.raw._category!==rule.category||!type||type==='S'||entry.raw.type!==rule.type||entry.raw.armor!==true||entry.raw._variantIdentity!==rule.variantIdentity||!validIdentity(entry.raw._variantIdentity)||entry.raw.baseItem!==rule.baseItem||!validIdentity(entry.raw.baseItem)||entry.raw._copy||entry.raw._unresolvedParent||entry.raw._unresolvedVariant||entry.raw.reqAttune!==true||rule.requiresAttunement!==true||rule.sourceCondition!=='worn'||!validResistance(rule.resistance))return;
+ const id=variantItemResistanceBonusFamilyId(entry),rule=id&&ensureRules().get(id),type=entry&&entry.raw&&typeof entry.raw==='object'&&!Array.isArray(entry.raw)?armorType(entry):undefined;
+ if(!rule||entry.kind!=='item'||!validIdentity(entry.id)||typeof entry.revision!=='string'||!entry.revision.trim()||entry.revision.length>4000||entry.id!==rule.id&&ordinaryCanonicalIds().has(entry.id)||entry.packId!==rule.packId||entry.source!==rule.source||entry.edition!==rule.edition||entry.name!==rule.name||entry.english!==rule.english||(entry.page??null)!==rule.page||!entry.raw||typeof entry.raw!=='object'||Array.isArray(entry.raw)||entry.raw._category!=='item'||entry.raw._category!==rule.category||!type||type==='S'||entry.raw.type!==rule.type||entry.raw.armor!==true||entry.raw._variantIdentity!==rule.variantIdentity||!validIdentity(entry.raw._variantIdentity)||entry.raw.baseItem!==rule.baseItem||!validIdentity(entry.raw.baseItem)||entry.raw._copy||entry.raw._unresolvedParent||entry.raw._unresolvedVariant||entry.raw.reqAttune!==true||rule.requiresAttunement!==true||rule.sourceCondition!=='worn'||!validResistance(rule.resistance))return;
  try{const hash=variantItemResistanceBonusSnapshot({...entry,id:rule.id,revision:rule.revision});if(rule.forms.some(form=>form.canonicalReboundSnapshotSha256===hash))return rule;}catch{/* Unknown payloads are preserved, never repaired or rebound by name. */}
 }
 export interface VariantItemResistanceBonusGrant {selectionId:string;entryId:string;source:string;resistance:ItemResistanceType;snapshotSha256:string}

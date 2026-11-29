@@ -1,4 +1,4 @@
-import {ABILITY_LABELS,SKILLS,type Raw} from './model';
+import {ABILITY_LABELS,SKILLS,type Raw} from './characterSchema';
 
 export const EQUIPMENT_TRAINING = [
   ['simple','简易武器','Simple Weapons','weapons','simple|简易|weaponSimple'],

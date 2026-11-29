@@ -1,7 +1,7 @@
 import {cloudDirectory as cloudCards} from './directoryReader';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import type {Character} from '../core/model';
-import {exportCharacter} from '../core/export';
+import type {Character} from '../core/characterSchema';
+import {exportCharacter} from '../core/characterExportEnvelope';
 import {download,loadWorkspace,loadCloudBindings,stageCloudDraft,type CloudBinding} from '../platform/storage';
 import {cloudMutation,cloudSession,subscribeCloudSessionChanges,cloudViewUrl,readCloudCard,type CardSummary,type CloudCard,type CloudSession} from './api';
 import './library.css';
