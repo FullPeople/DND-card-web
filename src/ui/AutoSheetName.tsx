@@ -9,5 +9,5 @@ export function AutoSheetName({value,readOnly,change}:{value:string;readOnly:boo
     const observer=new ResizeObserver(()=>{if(!node.isConnected)return;const next=node.clientWidth;if(next!==width){width=next;fit();}});
     observer.observe(node);return()=>observer.disconnect();
   },[]);
-  return <textarea ref={ref} className="screen-name-input" aria-label="角色姓名" rows={1} value={value} readOnly={readOnly} onChange={event=>change(event.target.value)}/>;
+  return <textarea ref={ref} className="screen-name-input" aria-label="角色姓名" rows={1} value={value} readOnly={readOnly} onChange={event=>{if(!readOnly)change(event.target.value);}}/>;
 }

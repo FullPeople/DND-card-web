@@ -47,15 +47,15 @@ import { belongsToClass } from '../core/sheet';
 
 type Edit = (action: (draft: Character) => void, key?: string) => void;
 type Props = {
-  catalog?:Entry[]; statusRibbon: ReactNode;
+  catalog?:Entry[]; statusRibbon: ReactNode; readOnly?: boolean;
   addEntry: (entry: Entry, section?: Selection['section']) => void; c: Character; d: Derived; edit: Edit; browse: (kind: Kind | 'size',parent?:Entry) => void; inspect: (e: Entry) => void;
   renderSelection: (s: Selection) => ReactNode;
   onLink: (reference: string, kind?: string) => void; openResources: () => void;openQuickbar:()=>void;openHp?:()=>void; pinDrop: (entry: Entry) => void;
 };
-const clamp = (value: string, min = 0, max = 9999) => Math.max(min, Math.min(max, Number(value) || 0));
+const clamp = (value: string, min = 0, max = 9999) => Math.max(min, Math.min(max, Math.trunc(Number(value) || 0)));
 const sizes: Record<string, string> = { T: '微型', S: '小型', M: '中型', L: '大型', H: '巨型', G: '超巨型' };
 
-export function Overview({ catalog=[], statusRibbon, addEntry, c, d, edit, browse, inspect, onLink, openResources, openQuickbar, openHp, pinDrop }: Props) {
+export function Overview({ catalog=[], statusRibbon, readOnly=false, addEntry, c, d, edit, browse, inspect, onLink, openResources, openQuickbar, openHp, pinDrop }: Props) {
   const editing = useContext(SheetEditContext),screen=useSheetRenderMode()==='screen';
   const mechanics=useSheetMechanics(c);
   const spells = useReadViewMemo(cloudFeaturesEnabled,()=>spellState(c,d),[mechanics,d]);
@@ -126,10 +126,10 @@ export function Overview({ catalog=[], statusRibbon, addEntry, c, d, edit, brows
         <SheetCell label={screen?'护甲':'护甲等级'} className="armor-cell" hint={d.trace.ac.join('；')}><AdjustedValue c={c} value={d.ac} target="ac" label="护甲等级" edit={edit}/><small>AC</small></SheetCell>
       </div>;
   const health = <div className="overview-health">
-        <SheetCell label="生命值" settingsIcon onHeadingClick={editing?openHp:undefined} headingActionLabel="设置生命值取值方式" className="life-cell" hint={d.trace.hp.join('；')}><div className="life-fields"><label>当前<NumberInput arithmetic aria-label="当前生命值" type="number" value={c.runtime.hp} onChange={e => edit(runtimeValueEdit('hp',clamp(e.target.value)), 'hp')}/></label><span className="hp-slash">/</span><div className="hp-maximum"><span>上限</span><AdjustedValue c={c} value={d.maxHp} target="hp" label="生命值上限" edit={edit}/></div><label>临时<NumberInput arithmetic aria-label="临时生命值" type="number" value={c.runtime.tempHp} onChange={e => edit(runtimeValueEdit('tempHp',clamp(e.target.value)), 'tempHp')}/></label></div></SheetCell>
-        <SheetCell label="生命骰" className="dice-cell"><HitDiceResources c={c} edit={edit}/></SheetCell>
+        <SheetCell label="生命值" settingsIcon onHeadingClick={editing?openHp:undefined} headingActionLabel="设置生命值取值方式" className="life-cell" hint={d.trace.hp.join('；')}><div className="life-fields"><label>当前<NumberInput arithmetic readOnly={readOnly} aria-label="当前生命值" type="number" value={c.runtime.hp} onChange={e => edit(runtimeValueEdit('hp',clamp(e.target.value)), 'hp')}/></label><span className="hp-slash">/</span><div className="hp-maximum"><span>上限</span><AdjustedValue c={c} value={d.maxHp} target="hp" label="生命值上限" edit={edit}/></div><label>临时<NumberInput arithmetic readOnly={readOnly} aria-label="临时生命值" type="number" value={c.runtime.tempHp} onChange={e => edit(runtimeValueEdit('tempHp',clamp(e.target.value)), 'tempHp')}/></label></div></SheetCell>
+        <SheetCell label="生命骰" className="dice-cell"><HitDiceResources c={c} edit={edit} disabled={readOnly}/></SheetCell>
       </div>;
-  const death = <SheetCell label="死亡豁免" className="death-saves-cell"><div className="death-saves">{(['success', 'failure'] as const).map(key => <div key={key}><span>{key === 'success' ? '成功' : '失败'}</span>{[1, 2, 3].map(n => <input key={n} type="checkbox" aria-label={`死亡豁免${key === 'success' ? '成功' : '失败'}${n}`} checked={(c.runtime.deathSaves?.[key] || 0) >= n} onChange={() => edit(draft => { const saves = draft.runtime.deathSaves ||= { success: 0, failure: 0 }; saves[key] = saves[key] >= n ? n - 1 : n; })}/>)}</div>)}</div></SheetCell>;
+  const death = <SheetCell label="死亡豁免" className="death-saves-cell"><div className="death-saves">{(['success', 'failure'] as const).map(key => <div key={key}><span>{key === 'success' ? '成功' : '失败'}</span>{[1, 2, 3].map(n => <input key={n} type="checkbox" disabled={readOnly} aria-label={`死亡豁免${key === 'success' ? '成功' : '失败'}${n}`} checked={(c.runtime.deathSaves?.[key] || 0) >= n} onChange={() => edit(draft => { const saves = draft.runtime.deathSaves ||= { success: 0, failure: 0 }; saves[key] = saves[key] >= n ? n - 1 : n; })}/>)}</div>)}</div></SheetCell>;
   const proficiency = <SheetCell label="熟练加值" className="proficiency-cell" hint={d.trace.proficiency.join('；')}><AdjustedValue c={c} value={d.proficiency} target="proficiency" label="熟练加值" sign edit={edit}/></SheetCell>;
   const trainingCell = <SheetCell label="装备训练与其他熟练" className="training-cell" training dropKinds={['rule', 'item', 'feature']} wholePaper accepts={entry => !!trainingCategory(entry)} allowExisting onReceive={entry => receiveTraining(entry,trainingCategory(entry)!)} onHeadingClick={editing ? () => setTrainingEditor(v => !v) : undefined} headingActionLabel="编辑装备训练与其他熟练" headingExpanded={editing && trainingEditor}><dl>{training.map(t => <DropZone key={t.key} className="training-row" training kinds={['item','rule','feature']} accepts={entry=>trainingCategory(entry)===t.key} allowExisting onReceive={entry=>receiveTraining(entry,t.key)}><dt>{t.label}</dt><dd><TrainingChips key={`${c.id}:${t.key}`} group={t.key} source={c.edition==='2024'?'XPHB':'PHB'} editAll={trainingEditor} label={t.label} value={c.training?.[t.key] ?? t.values.join('、')} onChange={value => edit(draft => { (draft.training ||= {})[t.key] = value; })}/></dd></DropZone>)}</dl></SheetCell>;
   const initiative = <SheetCell label="先攻" className="initiative-cell"><AdjustedValue c={c} value={d.initiative} target="initiative" label="先攻" sign edit={edit}/></SheetCell>;

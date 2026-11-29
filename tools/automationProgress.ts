@@ -98,9 +98,16 @@ export function generateProgress(root:string,mode:string):ProgressManifest {
  }
  const updatedAt=[...input.changes.map((c:any)=>c.date),...input.capabilities.map((c:any)=>c.reviewedAt).filter(Boolean),...(validReceipt?[receipt.testedAt]:[]),...(audit.updatedAt?[audit.updatedAt]:[])].sort().at(-1);
  const manifest:ProgressManifest={schemaVersion:1,updatedAt,build:{sourceCommit,fingerprint,packageVersion,mode,rulesVersion,protocol},notice:input.notice,sourcesNotice:input.sourcesNotice,changes:input.changes.slice(0,8).map((c:any)=>({date:c.date,summary:c.summary})),capabilities,verification:{testedAt:validReceipt?receipt.testedAt:null,scope:'原创单元夹具；不代表全库语义或真实玩家房间验收'},audit,missingEvidence,sources};
- if(audit.snapshot&&existsSync(safePath(root,RUNTIME_COVERAGE))){
-  const runtime=runtimeCoverage(root,readFileSync(safePath(root,input.auditPath)));manifest.runtimeAudit=runtime.summary;
-  for(const source of sources)source.runtimeImplemented=runtime.sources.get(source.id)??null;
+ if(audit.snapshot){
+  if(existsSync(safePath(root,RUNTIME_COVERAGE))){
+   try{
+    const runtime=runtimeCoverage(root,readFileSync(safePath(root,input.auditPath)));manifest.runtimeAudit=runtime.summary;
+    for(const source of sources)source.runtimeImplemented=runtime.sources.get(source.id)??null;
+   }catch(error){
+    if(!(error instanceof Error)||error.message!=='Runtime coverage is stale for current consumer code')throw error;
+    missingEvidence.push('与当前角色卡源码匹配的运行时覆盖回执');
+   }
+  }
   // Mechanism details no longer appear on the player page. Preserve qualification
   // metadata for receipts while keeping the lazy manifest below the existing limit.
   for(const c of capabilities){if(c.playerAvailable){c.does='';c.trigger='';c.conditions='';c.boundary='';}else c.status='待核实';}

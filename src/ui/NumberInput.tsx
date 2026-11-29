@@ -31,7 +31,7 @@ export function NumberInput({value,displayValue,onChange,onBlur,arithmetic=false
    setFocused(true);const model=displayValue!==undefined?trace(event.currentTarget):undefined;if(model){traceOwnsFocus.current=true;context!.open(event.currentTarget,model);}
   }
   props.onFocus?.(event);
- }} onChange={e=>{e.currentTarget.setCustomValidity('');setDraft(e.target.value);}} onBlur={e=>{setFocused(false);
+ }} onChange={e=>{if(props.readOnly||props.disabled)return;e.currentTarget.setCustomValidity('');setDraft(e.target.value);}} onBlur={e=>{setFocused(false);
   // The trace is the editor after focus handoff. In particular, refocusing the
   // covered anchor must not overwrite a just-committed trace with its old base.
   if(props.readOnly||traceOwnsFocus.current){traceOwnsFocus.current=false;setDraft(String(display??''));onBlur?.(e);return;}

@@ -42,6 +42,6 @@ export function IdentityToken({ row, c, edit, inspect, children }: { row: Select
     });
   }} onKeyDown={event => { if (editing && event.key === 'Delete' && !(event.target as Element).closest('input')) { event.preventDefault(); remove(); } }}>
     <Reference className="identity-title" reference={`entry:${row.entry.id}`} kind={row.entry.kind} entry={row.entry} menuOptions={{origin:'sheet',selectionId:row.id}} onClick={() => inspect(row.entry)} title={editing?'拖出此格移除；Delete 移除，可撤销':'查看条目'}>{entryLabel(row.entry)}</Reference>
-    {row.entry.kind === 'class' && <label className="identity-level">Lv.<NumberInput readOnly={!editing} aria-label={`${row.entry.name}等级`} type="number" min="1" max="20" value={row.level} onChange={event => edit(draft => { const found = draft.selections.find(s => s.id === row.id); if (found) found.level = Math.max(1, Math.min(20, Number(event.target.value) || 1)); })}/></label>}{children}
+    {row.entry.kind === 'class' && <label className="identity-level">Lv.<NumberInput readOnly={!editing} aria-label={`${row.entry.name}等级`} type="number" min="1" max="20" step="1" value={row.level} onChange={event => edit(draft => { const found = draft.selections.find(s => s.id === row.id); if (found) found.level = Math.max(1, Math.min(20, Math.trunc(Number(event.target.value) || 1))); })}/></label>}{children}
   </div>;
 }
