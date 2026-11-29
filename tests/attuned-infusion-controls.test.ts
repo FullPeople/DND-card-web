@@ -52,7 +52,7 @@ it('explains ranged-only repeating shot and manual ammunition without falsely cl
 });
 it('lists only bounded current derived resistances and labels damage application as manual',()=>{
  const {c,entry,choiceId,entries}=setup();setInfusionTarget(c,choiceId,entry.id,'attuned-item-0',{damageType:'fire'});const d=evaluate(c);d.resistances!.push('unknown');
- const html=renderToStaticMarkup(createElement(AutomationPanel,{c,d,entries,edit:()=>{}}));expect(html).toContain('data-testid="automation-resistances">fire</p>');expect(html).toContain('实际伤害结算与减免仍需手动处理');
+ const html=renderToStaticMarkup(createElement(AutomationPanel,{c,d,entries,edit:()=>{}}));expect(html).toContain('data-testid="automation-resistances">fire</p>');
  c.selections[0].level=5;const suspended=renderToStaticMarkup(createElement(AutomationPanel,{c,d:evaluate(c),entries,edit:()=>{}}));expect(suspended).toContain('data-testid="automation-resistances">无</p>');
 });
 

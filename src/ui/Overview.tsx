@@ -26,6 +26,9 @@ import {trainingDisplayText} from './trainingReferences';
 import {spellIsReady} from '../core/spellWorkspace';
 import {spellState} from '../core/characterDetails';
 import {HitDiceResources} from './HitDiceResources';
+import {isHitDieResource,setResource} from '../core/resources';
+import {ownedItemChargeResource} from '../core/automation/itemChargeDebits';
+import {ownedLimitedSourceResource} from '../core/automation/limitedSourceUses';
 import {workbenchRequest} from '../platform/workbench';
 import {Quickbar} from './Quickbar';
 import {inWorkbench,composeRoll} from '../platform/workbench';
@@ -149,7 +152,20 @@ export function Overview({ catalog=[], statusRibbon, readOnly=false, addEntry, c
           {editing ? <select aria-label="体型" value={c.size || ''} onChange={e => edit(draft => { draft.size = e.target.value ? e.target.value as Size : undefined; })}><option value="">{race ? `种族 · ${size}` : '—'}</option>{Object.entries(SIZE_LABELS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select> : sizeInfo ? <Reference className="size-value" reference={`entry:${sizeInfo.id}`} entry={sizeInfo} onClick={() => inspect(sizeInfo)}>{size}</Reference> : null}
         </SheetCell>;
   const passive = <SheetCell label="被动察觉" className={d.passiveInvestigation!==undefined?'observant-passive-cell':''} headingInline={<ObservantPassiveInvestigation d={d}/>}><AdjustedValue c={c} value={d.passive} target="passive" label="被动察觉" edit={edit}/></SheetCell>;
-  const quickbar = <SheetCell label="快捷栏" className="quickbar-cell" missing={!pins.length} onHeadingClick={openResources} headingActionLabel="打开快捷栏编辑器">
+  const restEligible = (id: string, r: Character['runtime']['resources'][string], mode: 'short' | 'long') => {
+    if (r.locked || r.unlimited || r.current >= r.max || isHitDieResource(id) || ownedLimitedSourceResource(c, id) || ownedItemChargeResource(c, id)) return false;
+    const rec = (r as { recovery?: string }).recovery;
+    if (id.startsWith('pact-slot:')) return true;
+    if (id.startsWith('spell-slot:')) return mode === 'long';
+    return mode === 'short' ? rec === 'short' : rec === 'short' || rec === 'long';
+  };
+  const canShortRest = !readOnly && Object.entries(c.runtime.resources).some(([id, r]) => restEligible(id, r, 'short'));
+  const canLongRest = !readOnly && Object.entries(c.runtime.resources).some(([id, r]) => restEligible(id, r, 'long'));
+  const quickbarRests = (canShortRest || canLongRest) ? <span className="quickbar-header-rests" onClick={e => e.stopPropagation()}>
+    {canShortRest && <button type="button" onClick={() => edit(draft => { for (const [id, r] of Object.entries(draft.runtime.resources)) if (restEligible(id, r, 'short')) setResource(draft, id, r.max); })}>短休</button>}
+    {canLongRest && <button type="button" onClick={() => edit(draft => { for (const [id, r] of Object.entries(draft.runtime.resources)) if (restEligible(id, r, 'long')) setResource(draft, id, r.max); })}>长休</button>}
+  </span> : undefined;
+  const quickbar = <SheetCell label="快捷栏" className="quickbar-cell" missing={!pins.length} settingsIcon onHeadingClick={openResources} headingActionLabel="打开快捷栏编辑器" trailing={quickbarRests}>
             <DropZone referenceOnly onReceive={pinDrop} className="quickbar-copy-zone"><Quickbar c={c} d={d} edit={edit} inspect={inspect} manage={openResources} manageQuickbar={openQuickbar}/></DropZone>
         </SheetCell>;
   const heritageCell = <FeaturePanel catalog={catalog} owners={c.selections.filter(row=>row.entry.kind==='background')} receive={entry => addEntry(entry, 'heritage')} c={c} rows={heritage} edit={edit} browse={() => browse('feat')} onLink={onLink} label="背景与专长" className="heritage-features" kinds={['feat', 'feature', 'rule']}><ClassChoiceRecords c={c} catalog={catalog} mode="feat" edit={edit}/></FeaturePanel>;

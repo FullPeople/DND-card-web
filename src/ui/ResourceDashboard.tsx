@@ -34,11 +34,16 @@ export function ResourceDashboard({c:live,d,edit,inspect,disabled:externalDisabl
  const iconStyle=!!selectedLayout&&isIconWidgetStyle(selectedLayout.style);
  const templateDrag=useResourceTemplateDrag({host,page,disabled,drop:(template,placement,values)=>add(template,values,placement)});
  useEffect(()=>setTone(''),[selected]);
+ function dashboardSlicesEqual(a:Character,b:Character){
+  return sameValue(a.runtime.resources,b.runtime.resources)&&sameValue(a.quickbarLayout,b.quickbarLayout)&&sameValue(a.quickbarActions,b.quickbarActions)&&sameValue(a.quickbarCopies,b.quickbarCopies)&&sameValue(a.quickbar,b.quickbar);
+ }
  // A clean editor follows incoming data. A dirty draft is merged at explicit save.
- useEffect(()=>{if(!dirty&&!sameValue(base.current,live)){base.current=structuredClone(live);pristine.current=createDashboardDraft(live);draftRef.current=pristine.current;setDraft(pristine.current);}},[live,dirty]);
+ useEffect(()=>{if(!dirty&&!dashboardSlicesEqual(base.current,live)){base.current=structuredClone(live);pristine.current=createDashboardDraft(live);draftRef.current=pristine.current;setDraft(pristine.current);}},[live,dirty]);
  function change(update:(draft:Character)=>void){
   if(disabled)throw Error('当前角色不可编辑');
-  const next=structuredClone(draftRef.current);update(next);draftRef.current=next;setDraft(next);setDirty(!sameValue(next,pristine.current));setMessage('');
+  const prev=draftRef.current;
+  const next:Character={...prev,runtime:{...prev.runtime,resources:structuredClone(prev.runtime.resources)},quickbarLayout:prev.quickbarLayout?structuredClone(prev.quickbarLayout):undefined,quickbarActions:prev.quickbarActions?structuredClone(prev.quickbarActions):undefined,quickbarCopies:prev.quickbarCopies?structuredClone(prev.quickbarCopies):undefined,quickbar:prev.quickbar?[...prev.quickbar]:undefined};
+  update(next);draftRef.current=next;setDraft(next);setDirty(!dashboardSlicesEqual(next,pristine.current));setMessage('');
  }
  function choose(id:string){if(id!==selected&&(!confirmResourceDraftDiscard('resource-form')||!selected&&!confirmResourceDraftDiscard('new-module')))return false;setSelected(id);setConfig(id);return true;}
  function patch(value:Partial<ResourceWidgetLayout>){if(disabled||!selectedLayout)return;change(draft=>{const l=draft.quickbarLayout||={order:[],hidden:[]};l.widgets={...l.widgets,[selected]:module?normalizeModuleWidget(module,{...selectedLayout,...value}):{...selectedLayout,...value}};});}
@@ -78,17 +83,22 @@ export function ResourceDashboard({c:live,d,edit,inspect,disabled:externalDisabl
     {resourcesOnly?<div className="resource-diy-quickbar"><ResourceWidgets key={canvasEpoch} c={preview} rows={resourceCanvasRows(preview)} editing enabled={!disabled} gm={gm} edit={change} manage={()=>{}} layoutEditor selectedId={selected} initialPage={viewport.page} onSelect={choose} onPage={setPage} configure={choose} onInteracting={setInteracting}/></div>:<Quickbar key={canvasEpoch} c={preview} d={d} edit={change} inspect={inspect} manage={()=>{}} manageQuickbar={()=>choose(attackId)} disabled={disabled} dashboard={{layoutEditor:true,selectedId:selected,initialPage:viewport.page,onSelect:choose,onPage:setPage,configure:choose,onInteracting:setInteracting}}/>}
    </div>
    <div className="dashboard-savebar">
-    <span role="status" className={overlap.count?'dashboard-conflict':''} title={overlap.count?'模块重叠，请移开红框后保存':message||undefined}>{overlap.count?'模块重叠，请移开红框后保存':message|| (saving?'正在保存…':dirty?'尚未保存 · 关闭前会确认':'拖入模块，自由排版后保存')}</span>
+    <span role="status" className={overlap.count?'dashboard-conflict':''} title={overlap.count?'模块重叠，请移开红框后保存':message||undefined}>{overlap.count?'模块重叠，请移开红框后保存':message||(saving?'正在保存…':dirty?'未保存':'就绪')}</span>
     <button type="button" disabled={saving||!dirty&&!tone||interacting||templateDrag.dragging} onClick={discard}>放弃修改</button>
     <button type="button" className="primary" disabled={disabled||!dirty||!!overlap.count||interacting||templateDrag.dragging} onClick={()=>void save()}>保存布局</button>
    </div>
   </div>
   <section className="dashboard-configuration" data-mode={config===attackId?'attacks':module?'module':'new'}>
-   <header><strong>{config===attackId?'整理武器与攻击':module?module.name:'新模块'}</strong>{kind&&<span className="dashboard-kind">{kind}{selectedLayout&&` · ${widgetStyleNames[selectedLayout.style]}`}</span>}{module&&<button type="button" className="dashboard-remove" disabled={disabled} onClick={remove} title="从快捷栏移除，资源数值保留，可从模块库恢复">删除模块</button>}</header>
+   <header>
+    <strong>{config===attackId?'武器与固定条':module?module.name:'新模块'}</strong>
+    {kind&&<span className="dashboard-kind">{kind}{selectedLayout&&` · ${widgetStyleNames[selectedLayout.style]}`}</span>}
+    {!resourcesOnly&&<span className="dashboard-mode-switch"><button type="button" aria-pressed={config!==attackId} onClick={()=>{if(config===attackId)choose('');}}>资源模块</button><button type="button" aria-pressed={config===attackId} onClick={()=>choose(attackId)}>武器与固定</button></span>}
+    {module&&<button type="button" className="dashboard-remove" disabled={disabled} onClick={remove}>删除模块</button>}
+   </header>
    {config===attackId?<QuickbarManager c={c} edit={change}/>:module?<div className="dashboard-props">
     <div className="dashboard-prop"><span className="dashboard-prop-label">色调</span><div className="dashboard-palette"><div className="dashboard-swatches" aria-label="图标颜色" data-active={!!module}>{colors.map(color=><button key={color} type="button" aria-label={'色调 '+color} aria-pressed={selectedLayout?.color===color} disabled={disabled} style={{backgroundColor:color}} onClick={()=>{setTone('');patch({color});}}/>)}<label className="dashboard-custom-color" title="自选图标颜色"><input type="color" aria-label="自选图标颜色" disabled={disabled} value={tone||selectedLayout?.color||colors[0]} onChange={e=>setTone(e.target.value)} onBlur={()=>{if(tone){patch({color:tone});setTone('');}}}/></label></div></div></div>
-    <div className="dashboard-prop" data-active={iconStyle}><span className="dashboard-prop-label">图标</span><div className="dashboard-icons" aria-label="模块图标" data-active={iconStyle}>{WIDGET_ICONS.map(icon=><button key={icon} type="button" title={iconNames[icon]} aria-label={'图标 '+iconNames[icon]} aria-pressed={selectedLayout?.icon===icon} disabled={!iconStyle||disabled} onClick={()=>patch({icon})}><ResourceDashboardIcon icon={icon}/></button>)}{!iconStyle&&<small>当前样式不使用图标</small>}</div></div>
-    <div className="dashboard-prop"><span className="dashboard-prop-label">占位</span><div className="dashboard-size"><Stepper label="模块占位宽度" value={selectedLayout?.w??1} min={1} max={WIDGET_COLS} disabled={disabled} onChange={w=>patch({w})}/><span className="dashboard-size-times">×</span><Stepper label="模块占位高度" value={selectedLayout?.h??1} min={1} max={WIDGET_ROWS} disabled={disabled} onChange={h=>patch({h})}/><button type="button" className="dashboard-compact" disabled={disabled} onClick={()=>{if(module&&selectedLayout)patch(resourceModuleMinimum(module,selectedLayout.style,selectedLayout.contentScale));}}>紧凑尺寸</button></div></div>
+    <div className="dashboard-prop" data-active={iconStyle}><span className="dashboard-prop-label">图标</span><div className="dashboard-icons" aria-label="模块图标" data-active={iconStyle}>{WIDGET_ICONS.map(icon=><button key={icon} type="button" title={iconNames[icon]} aria-label={'图标 '+iconNames[icon]} aria-pressed={selectedLayout?.icon===icon} disabled={!iconStyle||disabled} onClick={()=>patch({icon})}><ResourceDashboardIcon icon={icon}/></button>)}</div></div>
+    <div className="dashboard-prop"><span className="dashboard-prop-label">占位</span><div className="dashboard-size"><Stepper label="模块占位宽度" value={selectedLayout?.w??1} min={1} max={WIDGET_COLS} disabled={disabled} onChange={w=>patch({w})}/><span className="dashboard-size-times">×</span><Stepper label="模块占位高度" value={selectedLayout?.h??1} min={1} max={WIDGET_ROWS} disabled={disabled} onChange={h=>patch({h})}/><button type="button" className="dashboard-compact" disabled={disabled} onClick={()=>{if(module&&selectedLayout)patch(resourceModuleMinimum(module,selectedLayout.style,selectedLayout.contentScale));}}>紧凑尺寸</button><button type="button" className="dashboard-compact" disabled={disabled} onClick={()=>patch({w:4,h:2})}>标准</button><button type="button" className="dashboard-compact" disabled={disabled} onClick={()=>patch({w:6,h:2})}>宽条</button></div></div>
     <div className="dashboard-prop"><span className="dashboard-prop-label">内部缩放</span><label className="dashboard-content-scale"><input type="range" aria-label="模块内部缩放" min="0.25" max="2" step="0.05" value={selectedLayout?.contentScale??1} disabled={disabled} onChange={e=>patch({contentScale:Number(e.target.value)})}/><output>{Math.round((selectedLayout?.contentScale??1)*100)}%</output></label></div>
     <div className="dashboard-prop dashboard-prop-appearance"><span className="dashboard-prop-label">外观</span>
      <fieldset className="dashboard-appearance" disabled={disabled} aria-label="模块外观与尺寸">
@@ -100,7 +110,7 @@ export function ResourceDashboard({c:live,d,edit,inspect,disabled:externalDisabl
    </div>:null}
    <div ref={setSettingsTarget} hidden={!!module||config===attackId}/>
   </section>
-  <aside className="dashboard-library"><div className="dashboard-library-heading"><strong>{module?'更换样式':'模块库'}</strong>{module?<small>点选即应用到「{module.name}」</small>:null}<button type="button" disabled={disabled} onClick={()=>choose('')}>新模块</button></div><ResourceTemplatePicker key={canvasEpoch} settingsTarget={settingsTarget} activeModule={module} activeStyle={selectedLayout?.style} drag={templateDrag.begin} hidden={c.quickbarLayout?.hidden.filter(id=>id.startsWith('resource:')).length||0} restore={()=>change(draft=>{if(draft.quickbarLayout)draft.quickbarLayout.hidden=draft.quickbarLayout.hidden.filter(id=>!id.startsWith('resource:'));})} disabled={disabled} choose={(template,values)=>{if(module)patch({style:template.style});else add(template,values);}}/></aside>
+  <aside className="dashboard-library"><div className="dashboard-library-heading"><strong>{module?'更换样式':'模块库'}</strong><button type="button" disabled={disabled} onClick={()=>choose('')}>新模块</button></div><ResourceTemplatePicker key={canvasEpoch} settingsTarget={settingsTarget} activeModule={module} activeStyle={selectedLayout?.style} drag={templateDrag.begin} hidden={c.quickbarLayout?.hidden.filter(id=>id.startsWith('resource:')).length||0} restore={()=>change(draft=>{if(draft.quickbarLayout)draft.quickbarLayout.hidden=draft.quickbarLayout.hidden.filter(id=>!id.startsWith('resource:'));})} disabled={disabled} choose={(template,values)=>{if(module)patch({style:template.style});else add(template,values);}}/></aside>
   {templateDrag.ghost}
  </section>;
 }

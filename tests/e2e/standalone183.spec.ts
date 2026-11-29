@@ -26,7 +26,7 @@ test('standalone has no room transport, survives offline reload and rolls withou
  // Deferred tools are cached when used, independently of the first-card shell.
  // Load this tool online before verifying that the same tool reopens offline.
  await page.getByRole('button',{name:'导入 / 导出',exact:true}).click();
- await expect(page.getByText('完整 JSON 备份 · 网站与枭熊通用')).toBeVisible();
+ await expect(page.getByRole('heading',{name:'角色文件 · JSON / Excel',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'关闭弹窗'}).click();
  await context.setOffline(true);await page.reload();await expect.poll(()=>page.locator('.brand-logo').evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
  await expect(page.getByRole('textbox',{name:'角色姓名',exact:true})).toHaveValue('单机冒险者');
@@ -42,7 +42,7 @@ test('standalone has no room transport, survives offline reload and rolls withou
  await expect(page.getByRole('textbox',{name:'当前生命值',exact:true})).toHaveValue('17');
  await expect.poll(()=>page.evaluate(async()=>{const db=await new Promise<IDBDatabase>((resolve,reject)=>{const req=indexedDB.open('dnd-card-standalone');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});return new Promise<number>(resolve=>{const req=db.transaction('documents').objectStore('documents').get('workspace');req.onsuccess=()=>{const w=req.result;db.close();resolve(w.characters.find((c:any)=>c.id===w.activeId).runtime.hp);};});})).toBe(17);
  await page.reload();await expect(hp).toHaveValue('17');
- await page.getByRole('button',{name:'导入 / 导出',exact:true}).click();await expect(page.getByRole('button',{name:'导入枭熊 JSON'})).toHaveCount(0);await expect(page.getByText('完整 JSON 备份 · 网站与枭熊通用')).toBeVisible();await page.getByRole('button',{name:'关闭弹窗'}).click();
+ await page.getByRole('button',{name:'导入 / 导出',exact:true}).click();await expect(page.getByRole('button',{name:'导入枭熊 JSON'})).toHaveCount(0);await expect(page.getByRole('heading',{name:'角色文件 · JSON / Excel',exact:true})).toBeVisible();await page.getByRole('button',{name:'关闭弹窗'}).click();
  await page.locator('.catalog-row').first().click();await expect(page.locator('.entry-detail')).toContainText('测试法师');
  await page.screenshot({path:test.info().outputPath('standalone-desktop.png')});
  await page.setViewportSize({width:420,height:900});await page.getByRole('button',{name:'功能页',exact:true}).click();await page.screenshot({path:test.info().outputPath('standalone-mobile.png')});

@@ -13,7 +13,7 @@ function expectOldBackup(rows:Character[],original:Character){const backup=rows.
 test('first-use setup selects rules simply and advanced options persist after explicit editing',async({page})=>{
  await mockSource(page,{firstSetup:true});await suppressAnnouncement(page);await page.goto('/');
  const setup=page.getByRole('dialog',{name:'开始使用角色卡'});
- await expect(setup).toBeVisible();await expect(setup.locator('.quick-start')).toContainText('之后可在“规则与扩展”中调整');
+ await expect(setup).toBeVisible();await expect(setup.getByRole('button',{name:'规则与扩展',exact:true})).toBeVisible();
  await setup.getByRole('radiogroup',{name:'开始使用的规则版本'}).getByRole('radio',{name:/2014/}).click();
  await setup.getByRole('button',{name:'开始填写',exact:true}).click();
  await expect(setup).toHaveCount(0);await expect(page.getByRole('switch',{name:'编辑模式',exact:true})).toHaveAttribute('aria-checked','true');

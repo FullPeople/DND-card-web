@@ -15,6 +15,20 @@
 .resource-widget-canvas[data-edge=left]::after{left:0}.resource-widget-canvas[data-edge=right]::after{right:0;content:'›'}
 .sheet-export .resource-workspace-toolbar button{visibility:hidden}
 .resource-diy-quickbar .resource-widget .resource-formula.module-formula{position:absolute;right:3px;bottom:2px;z-index:3;padding:0 4px;min-height:0;font-size:8px;line-height:12px;border:1px solid #b9bbbf;border-radius:2px;background:#fdfdfb}
+.resource-direct-steps{position:absolute;right:2px;top:2px;z-index:4;display:inline-flex;gap:1px;opacity:0;transition:opacity .12s ease}
+.resource-widget:hover .resource-direct-steps,.resource-widget:focus-within .resource-direct-steps{opacity:1}
+@media(hover:none){.resource-direct-steps{opacity:.92}}
+.resource-direct-btn{width:14px!important;height:13px!important;min-width:14px!important;min-height:13px!important;padding:0!important;font:700 10px/11px ui-monospace,monospace!important;border:1px solid #8a8d93!important;border-radius:2px!important;background:#f8f8f6e8!important;color:#2f3136!important;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.resource-direct-btn:hover:not(:disabled){background:#fff!important;border-color:#527880!important;color:#1d2b2f!important}
+.resource-direct-btn:disabled{opacity:.35;cursor:default}
+.sheet-export .resource-direct-steps{display:none!important}
+.dashboard-mode-switch{margin-left:auto;display:inline-flex;border:1px solid #c1c3c8;border-radius:4px;overflow:hidden}
+.dashboard-mode-switch button{border:0!important;border-radius:0!important;padding:2px 8px!important;font-size:11px!important;background:#f3f3f1;color:#555860;cursor:pointer}
+.dashboard-mode-switch button[aria-pressed=true]{background:#527880!important;color:#fff!important;font-weight:600}
+.quickbar-header-rests{display:inline-flex;align-items:center;gap:3px;margin-left:auto}
+.quickbar-header-rests button{height:15px;padding:0 5px;font-size:9px;line-height:13px;border:1px solid rgb(255 255 255 / 35%);border-radius:2px;background:rgb(255 255 255 / 12%);color:#f3f3f3;cursor:pointer}
+.quickbar-header-rests button:hover{background:rgb(255 255 255 / 24%)}
+.sheet-export .quickbar-header-rests{display:none}
 
 /* Fixed attack column, one-pixel divider with a wide hit area, independent resource canvas. */
 .resource-diy-quickbar .resource-quickbar-split{display:grid;grid-template-columns:minmax(0,var(--attack-split,40%)) 1px minmax(0,1fr);height:100%;min-height:0;min-width:0;overflow:visible}
