@@ -106,22 +106,33 @@ export async function loadCloudBindings():Promise<Record<string,CloudBinding>>{
 }
 export async function saveCloudBinding(localId:string,binding:CloudBinding){await (await db()).put('documents',binding,'cloud-binding:'+localId);}
 export async function stageCloudDraft(character:Character,binding:CloudBinding):Promise<string>{
- const hash=await characterHash(character),id='cloud:'+binding.accountId+':'+binding.cloudId,database=await db(),tx=database.transaction('documents','readwrite');
+ const hash=await characterHash(character),database=await db(),tx=database.transaction('documents','readwrite');
  const workspace=await tx.store.get('workspace') as Workspace|undefined;
+ for(const card of workspace?.characters||[]){
+  const existing=await tx.store.get('cloud-binding:'+card.id) as CloudBinding|undefined;
+  if(existing?.cloudId===binding.cloudId&&existing?.accountId===binding.accountId){await tx.done;return card.id;}
+ }
+ const id='cloud:'+binding.accountId+':'+binding.cloudId;
  // Reopening a cloud card always keeps its existing local draft and baseline.
  // A conflicting or revoked save must not be erased by opening the editor.
  if(!workspace?.characters.some(card=>card.id===id)&&!await tx.store.get('cloud-staged:'+id)){
   await tx.store.put({...structuredClone(character),id},'cloud-staged:'+id);await tx.store.put(binding,'cloud-binding:'+id);
-  await tx.store.put({binding,hash},'cloud-sync:'+id);
+  await tx.store.put({binding,hash,sourceId:character.id},'cloud-sync:'+id);
  }
  await tx.done;return id;
 }
 export async function prepareCloudDraft(workspace:Workspace|undefined,canWrite:boolean):Promise<Workspace|undefined>{
  const id=new URLSearchParams(location.search).get('cloudDraft');if(!standalone||!id)return workspace;
  if(workspace?.characters.some(card=>card.id===id))return {...workspace,activeId:id};
- const card=await (await db()).get('documents','cloud-staged:'+id) as Character|undefined;
+ const database=await db();
+ for(const card of workspace?.characters||[]){
+  const existing=await database.get('documents','cloud-binding:'+card.id) as CloudBinding|undefined;
+  if(existing&&'cloud:'+existing.accountId+':'+existing.cloudId===id)return {...workspace!,activeId:card.id};
+ }
+ const card=await database.get('documents','cloud-staged:'+id) as Character|undefined;
  if(!card)throw Error('没有找到待编辑的本机草稿，请从卡库重新打开。');
  const packs=[...(workspace?.packs||[])];
  for(const pack of card.rulePacks||[]){const old=packs.find(row=>row.id===pack.id);if(old&&JSON.stringify(old)!==JSON.stringify(pack))throw Error('云端卡的规则包与本机版本不同，请先导出备份并用完整 JSON 导入核对。');if(!old)packs.push(pack);}
+ if(canWrite)await database.delete('documents','cloud-staged:'+id);
  return {...workspace,schemaVersion:1,characters:[...(workspace?.characters||[]),card],activeId:id,packs};
 }

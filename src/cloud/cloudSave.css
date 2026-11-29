@@ -16,4 +16,11 @@
 .cloud-save-consent{display:flex;gap:8px;align-items:flex-start;margin:14px 0 2px;font-size:13px;line-height:1.5;cursor:pointer}
 .cloud-save-consent input{flex-shrink:0;width:16px;height:16px;margin:2px 0 0;accent-color:var(--ui-selected,#50525b)}
 .cloud-save-actions{justify-content:flex-end}
+.cloud-conflict-actions{display:grid;gap:8px;margin-top:8px}
+.cloud-conflict-actions .dialog-actions{display:flex;flex-wrap:wrap;gap:8px}
+.cloud-icon[data-cloud-phase=dirty],.cloud-card-control[data-cloud-phase=dirty]{color:#8a6100}
+.cloud-icon[data-cloud-phase=syncing],.cloud-card-control[data-cloud-phase=syncing]{color:#3f638a}
+.cloud-icon[data-cloud-phase=conflict],.cloud-icon[data-cloud-phase=error],.cloud-icon[data-cloud-phase=uncertain],.cloud-card-control[data-cloud-phase=conflict],.cloud-card-control[data-cloud-phase=error],.cloud-card-control[data-cloud-phase=uncertain]{color:var(--cloud-danger,#a8261a)}
+.save-status.pending .status-dot{background:#b58105}
+.save-status.warning .status-dot{background:#b55b05}
 @media(max-width:600px){.cloud-save-control{font-size:11px}.cloud-id-box code{letter-spacing:.5px;padding:0 6px}}

@@ -3,7 +3,7 @@ import type {Character} from '../core/model';
 import {cloudCards,cloudMutation,cloudSession,readCloudCard,CloudRequestError,type CloudCard} from './api';
 import type {CloudBinding} from '../platform/storage';
 
-export type SyncPhase='local'|'saved'|'syncing'|'error'|'conflict'|'uncertain';
+export type SyncPhase='local'|'dirty'|'saved'|'syncing'|'error'|'conflict'|'uncertain';
 export interface SyncState {phase:SyncPhase;cloudId?:string;message?:string}
 export interface SyncReceipt {binding?:CloudBinding;hash?:string;sourceId?:string;pending?:{accountId:string;hash:string;characterId?:string;revision?:number;cloudId?:string;startedAt?:number};lastError?:{phase:SyncPhase;message:string}}
 export interface SyncDependencies {
@@ -15,23 +15,47 @@ export interface SyncDependencies {
  lock:<T>(id:string,action:()=>Promise<T>)=>Promise<T>;
  changed:(id:string,state:SyncState)=>void;
  receive?:(id:string,character:Character,expectedHash:string)=>Promise<boolean>;
+ backupAndReplace?:(id:string,remote:Character)=>Promise<boolean>;
 }
 // The persisted pending operation prevents an unknown network outcome from
 // becoming a duplicate upload or a blind overwrite after reopening the page.
 export function createCloudSync(deps:SyncDependencies){
  const flights=new Map<string,Promise<void>>();
  const state=(id:string,phase:SyncPhase,receipt:SyncReceipt,message?:string)=>deps.changed(id,{phase,cloudId:receipt.binding?.cloudId||receipt.pending?.cloudId,message});
- async function reconcile(id:string,receipt:SyncReceipt){
+ async function reconcile(id:string,receipt:SyncReceipt,confirmedAccount?:string){
   const pending=receipt.pending!;
   const session=await deps.session(),actor=session.authenticated?session.account?.id:session.uploadOwner?.id;
   if(actor!==pending.accountId)throw new CloudRequestError(401,'account_changed','登录账号或上传浏览器已改变。本机草稿保留。');
-  const directory=pending.cloudId?undefined:await deps.directory();
-  const candidates=pending.cloudId?[await deps.read(pending.cloudId)]:await Promise.all((directory!.mine||directory!.cards.filter(row=>row.role)).map(row=>deps.read(row.id)));
+  if(pending.cloudId){
+   const card=await deps.read(pending.cloudId);
+   if(!card.role)throw new CloudRequestError(403,'forbidden','当前账号没有这张云端卡的编辑权限，本机草稿保留。');
+   const remoteHash=await deps.hash(card.character);
+   if(card.revision===pending.revision!+1&&remoteHash===pending.hash){
+    const next:SyncReceipt={binding:{accountId:pending.accountId,cloudId:card.id,revision:card.revision},hash:pending.hash,sourceId:card.character.id};
+    await deps.writeReceipt(id,next);return next;
+   }
+   if(card.revision===pending.revision){
+    const next:SyncReceipt={...receipt,pending:undefined,lastError:undefined};
+    await deps.writeReceipt(id,next);return next;
+   }
+   const cleared:SyncReceipt={...receipt,pending:undefined};
+   await deps.writeReceipt(id,cleared);
+   receipt.pending=undefined;
+   throw new CloudRequestError(409,'revision_conflict','云端已有其他修改，请先核对两端版本。本机草稿保留。');
+  }
+  const directory=await deps.directory();
+  const candidates=await Promise.all((directory!.mine||directory!.cards.filter(row=>row.role)).map(row=>deps.read(row.id)));
   const matched=[];
-  for(const card of candidates)if(card.role&&card.character.id===(pending.characterId||id)&&await deps.hash(card.character)===pending.hash&&(!pending.cloudId||card.revision===pending.revision!+1))matched.push(card);
-  if(matched.length!==1)throw Error('上次同步结果尚未确认，已暂停重复上传。请在云端存储中核对，本机草稿保留。');
-  const card=matched[0],next:SyncReceipt={binding:{accountId:pending.accountId,cloudId:card.id,revision:card.revision},hash:pending.hash,sourceId:card.character.id};
-  await deps.writeReceipt(id,next);return next;
+  for(const card of candidates)if(card.role&&card.character.id===(pending.characterId||id)&&await deps.hash(card.character)===pending.hash)matched.push(card);
+  if(matched.length===1){
+   const card=matched[0],next:SyncReceipt={binding:{accountId:pending.accountId,cloudId:card.id,revision:card.revision},hash:pending.hash,sourceId:card.character.id};
+   await deps.writeReceipt(id,next);return next;
+  }
+  if(matched.length===0&&session.authenticated&&Array.isArray(directory!.mine)&&!directory!.hasMore&&confirmedAccount===pending.accountId){
+   const next:SyncReceipt={...receipt,pending:undefined,lastError:undefined};
+   await deps.writeReceipt(id,next);return next;
+  }
+  throw Error('上次同步结果尚未确认，已暂停重复上传。请在云端存储中核对，本机草稿保留。');
  }
  function run(id:string,confirmedAccount?:string){
   const existing=flights.get(id);if(existing)return existing;
@@ -40,7 +64,7 @@ export function createCloudSync(deps:SyncDependencies){
    try{
     receipt=await deps.readReceipt(id);
     if(confirmedAccount&&receipt.lastError){receipt={...receipt,lastError:undefined};await deps.writeReceipt(id,receipt);}
-    if(receipt.pending){state(id,'syncing',receipt);receipt=await reconcile(id,receipt);}
+    if(receipt.pending){state(id,'syncing',receipt);receipt=await reconcile(id,receipt,confirmedAccount);}
     if(!receipt.binding&&!confirmedAccount){state(id,'local',receipt);return;}
     state(id,'syncing',receipt);
     // Old bindings remain usable, but their original revision must still match.
@@ -105,7 +129,41 @@ export function createCloudSync(deps:SyncDependencies){
    }
   });
  }
- return {run,pull};
+ async function resolveConflict(id:string,mode:'backup-and-pull'|'overwrite-remote'){
+  return deps.lock(id,async()=>{
+   let receipt=await deps.readReceipt(id);
+   if(!receipt.binding)throw Error('当前角色尚未关联云端卡。');
+   const binding=receipt.binding,session=await deps.session(),actor=session.authenticated?session.account?.id:session.uploadOwner?.id;
+   if(actor!==binding.accountId)throw new CloudRequestError(401,'account_changed','登录账号或上传浏览器已改变，本机草稿保留。');
+   state(id,'syncing',receipt);
+   try{
+    const remote=await deps.read(binding.cloudId);
+    if(!remote.role)throw new CloudRequestError(403,'forbidden','当前账号没有这张云端卡的编辑权限，本机草稿保留。');
+    if(mode==='backup-and-pull'){
+     if(!deps.backupAndReplace)throw Error('请在角色卡页面执行冲突备份与拉取。');
+     const remoteHash=await deps.hash(remote.character);
+     const applied=await deps.backupAndReplace(id,{...remote.character,id});
+     if(!applied)throw Error('本机角色卡状态已变化或当前标签页只读，未覆盖本机修改。');
+     receipt={binding:{accountId:binding.accountId,cloudId:remote.id,revision:remote.revision},hash:remoteHash,sourceId:remote.character.id};
+     await deps.writeReceipt(id,receipt);state(id,'saved',receipt);return;
+    }
+    const snapshot=await deps.readCharacter(id),hash=await deps.hash(snapshot),characterId=receipt.sourceId||remote.character.id;
+    const pending={accountId:binding.accountId,hash,characterId,revision:remote.revision,cloudId:binding.cloudId,startedAt:Date.now()};
+    receipt={...receipt,binding:{...binding,revision:remote.revision},pending,lastError:undefined};
+    await deps.writeReceipt(id,receipt);
+    let saved:CloudCard;
+    try{saved=await deps.mutation<CloudCard>(binding.accountId,'cards/'+binding.cloudId,'PUT',{character:{...snapshot,id:characterId},revision:remote.revision,confirmUpload:true,confirmPublicTemporary:true});}
+    catch(error){if(error instanceof CloudRequestError&&error.status<500&&error.status!==408){receipt={...receipt,pending:undefined};await deps.writeReceipt(id,receipt);}throw error;}
+    receipt={binding:{accountId:binding.accountId,cloudId:saved.id,revision:saved.revision},hash,sourceId:saved.character.id};
+    await deps.writeReceipt(id,receipt);state(id,'saved',receipt);
+   }catch(error){
+    const phase=receipt.pending?'uncertain':error instanceof CloudRequestError&&error.status===409?'conflict':'error',message=error instanceof Error?error.message:String(error);
+    receipt={...receipt,lastError:{phase,message}};try{await deps.writeReceipt(id,receipt);}catch{}
+    state(id,phase,receipt,message);throw error;
+   }
+  });
+ }
+ return {run,pull,resolveConflict,isRunning:(id:string)=>flights.has(id)};
 }
 
 export async function characterHash(character:Character){

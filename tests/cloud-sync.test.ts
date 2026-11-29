@@ -92,4 +92,50 @@ describe('cloud draft synchronization',()=>{
  it('keeps the original cloud character identity when a staged local ID differs',async()=>{
   const s=setup();await s.engine.run(s.character.id,'owner');const original=s.remote.character.id;s.character.id='cloud:owner:ABCDEF';s.character.notes='本机导入后编辑';await s.engine.run(s.character.id);expect(s.remote.character.id).toBe(original);expect(s.remote.character.notes).toBe('本机导入后编辑');
  });
+ it('recovers cleanly from a 503/timeout on PUT when remote revision is unchanged without double-deducting resources',async()=>{
+  const s=setup();s.character.runtime.hp=45;await s.engine.run(s.character.id,'owner');
+  const original=s.deps.mutation;let failOnce=true;
+  s.deps.mutation=async<T>(...args:Parameters<SyncDependencies['mutation']>)=>{
+   if(failOnce){failOnce=false;throw new CloudRequestError(503,'service_unavailable','Temporary 503');}
+   return original<T>(...args);
+  };
+  s.character={...s.character,runtime:{...s.character.runtime,hp:42}};
+  await s.engine.run(s.character.id);
+  expect(s.states.at(-1)?.phase).toBe('uncertain');
+  expect(s.receipt.pending?.revision).toBe(1);
+  await s.engine.run(s.character.id,'owner');
+  expect(s.states.at(-1)?.phase).toBe('saved');
+  expect(s.receipt.pending).toBeUndefined();
+  expect(s.remote.revision).toBe(2);
+  expect(s.remote.character.runtime.hp).toBe(42);
+ });
+ it('transitions uncertain PUT to conflict when another device updated remote during network failure, then resolves via backup-and-pull or overwrite',async()=>{
+  const s=setup();await s.engine.run(s.character.id,'owner');
+  const original=s.deps.mutation;
+  s.deps.mutation=async()=>{throw new CloudRequestError(503,'service_unavailable','Temporary 503');};
+  s.character={...s.character,notes:'本机冲突修改'};
+  await s.engine.run(s.character.id);
+  expect(s.states.at(-1)?.phase).toBe('uncertain');
+  s.remote.revision=2;s.remote.character={...s.remote.character,notes:'另一设备先行保存'};
+  s.deps.mutation=original;
+  await s.engine.run(s.character.id,'owner');
+  expect(s.states.at(-1)?.phase).toBe('conflict');
+  expect(s.receipt.pending).toBeUndefined();
+  const backups:string[]=[];
+  s.deps.backupAndReplace=async(_,incoming)=>{backups.push(s.character.notes);s.character=structuredClone(incoming);return true;};
+  await s.engine.resolveConflict(s.character.id,'backup-and-pull');
+  expect(backups).toEqual(['本机冲突修改']);
+  expect(s.character.notes).toBe('另一设备先行保存');
+  expect(s.receipt.binding?.revision).toBe(2);
+  expect(s.states.at(-1)?.phase).toBe('saved');
+  // Now trigger a second conflict and test overwrite-remote
+  s.character={...s.character,notes:'本机决定覆盖的版本'};
+  s.remote.revision=3;s.remote.character={...s.remote.character,notes:'云端版本3'};
+  await s.engine.pull(s.character.id);
+  expect(s.states.at(-1)?.phase).toBe('conflict');
+  await s.engine.resolveConflict(s.character.id,'overwrite-remote');
+  expect(s.states.at(-1)?.phase).toBe('saved');
+  expect(s.remote.revision).toBe(4);
+  expect(s.remote.character.notes).toBe('本机决定覆盖的版本');
+ });
 });
