@@ -100,7 +100,7 @@ test.describe('standalone overhaul permanent regressions', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: '基础自动化' })).toHaveCount(0);
 
-    // Check Tablet (820x1180) and Mobile (390x844) layout in screen mode: zero overflow & unclipped 2-char skill names
+    // Check Tablet (820x1180) and Mobile (390x844) layout in screen mode: zero overflow, zero offscreen header/ability items, & unclipped 2-char skill names
     await selectSheetPage(page, '主要');
     for (const viewport of [
       { width: 820, height: 1180 },
@@ -108,6 +108,16 @@ test.describe('standalone overhaul permanent regressions', () => {
     ]) {
       await page.setViewportSize(viewport);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await expect.poll(() => page.evaluate(() => {
+        const rightLimit = window.innerWidth + 1;
+        const headerOverflow = [...document.querySelectorAll<HTMLElement>('.app-header .header-tools button, .app-header .header-tools a')]
+          .filter(el => el.offsetParent !== null && el.getBoundingClientRect().right > rightLimit)
+          .map(el => `${el.getAttribute('aria-label') || el.textContent?.trim()}:${Math.round(el.getBoundingClientRect().right)}`);
+        const abilityOverflow = [...document.querySelectorAll<HTMLElement>('.screen-ability-item')]
+          .filter(el => el.offsetParent !== null && el.getBoundingClientRect().right > rightLimit)
+          .map(el => `${el.dataset.screenAbility}:${Math.round(el.getBoundingClientRect().right)}`);
+        return [...headerOverflow, ...abilityOverflow];
+      })).toEqual([]);
       const clippedTwoCharSkills = await page.evaluate(() => {
         const spans = [...document.querySelectorAll<HTMLElement>('.ability-skill > span[title]')];
         return spans

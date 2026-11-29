@@ -99,5 +99,6 @@ dialog.cloud-modal .qq-picker-search input{flex:1;min-width:0;min-height:0;margi
 .qq-card-picker-list button{flex:none}
 .qq-picker-empty,.qq-picker-status{display:flex;align-items:center;gap:6px;margin:6px 0 0;font-size:12px;color:var(--ui-muted,#666)}
 
-@media(max-width:640px){.qq-account .qq-login-button img{width:120px;height:24px}.qq-account-trigger{max-width:132px;padding-right:6px}.qq-profile{max-width:104px}.qq-account-chevron{display:none}dialog.cloud-modal>header,.cloud-modal-head{padding:10px 12px}.cloud-modal-body{padding:2px 12px 10px}dialog.cloud-modal>footer,.cloud-modal-foot{padding:8px 12px}.cloud-editor-form label{min-width:100%}}
+@media(max-width:1020px){.qq-account .qq-login-button img{width:120px;height:24px}}
+@media(max-width:640px){.qq-account .qq-login-button img{width:105px;height:22px}.qq-account-trigger{max-width:124px;padding-right:6px}.qq-profile{max-width:96px}.qq-account-chevron{display:none}dialog.cloud-modal>header,.cloud-modal-head{padding:10px 12px}.cloud-modal-body{padding:2px 12px 10px}dialog.cloud-modal>footer,.cloud-modal-foot{padding:8px 12px}.cloud-editor-form label{min-width:100%}}
 @media(prefers-reduced-motion:reduce){.cloud-spin{animation:none}}
