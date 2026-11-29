@@ -1,4 +1,5 @@
 import {editionAllows,selectionAllowed,type Character,type Entry} from '../model';
+import {entryKindIndex} from '../entryNameIndex';
 import {cantripCapacity,casterProfiles,spellOnCurrentClassList} from '../spellcastingRules';
 import {assignClassSpell,cantripGroups,chooseCantrip,clearCantrip,classSpellGroups,learnActiveSpell} from '../spellWorkspace';
 import {prepareSpellEntry,setPreparedSpell} from '../spells';
@@ -13,7 +14,10 @@ export function classSpellChoices(c:Character,catalog:Entry[]):SheetChoice[]{
  const profiles=casterProfiles(c);
  // No caster means no spell choices: do not scan a potentially large catalog.
  if(!profiles.length)return [];
- const entries=[...new Map([...catalog,...c.selections.map(s=>s.entry)].filter(e=>e.kind==='spell').map(e=>[e.id,e])).values()],out:SheetChoice[]=[],groups=classSpellGroups(c),cantrips=cantripGroups(c);
+ const spellMap=new Map<string,Entry>();
+ for(const e of entryKindIndex(catalog).get('spell')||[])spellMap.set(e.id,e);
+ for(const s of c.selections)if(s.entry.kind==='spell')spellMap.set(s.entry.id,s.entry);
+ const entries=[...spellMap.values()],out:SheetChoice[]=[],groups=classSpellGroups(c),cantrips=cantripGroups(c);
  for(const p of profiles){
   const raw=p.casting.entry.raw,ids=groups.find(g=>g.profile.owner.id===p.owner.id)?.ids||[];
   const add=(kind:ClassSpellChoiceKind,label:string,capacity:number,selectedIds:string[],hint:string)=>{

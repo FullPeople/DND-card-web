@@ -1,4 +1,5 @@
 import {resolveEntryReference} from '../core/entryReferences';
+import {entryKindIndex} from '../core/entryNameIndex';
 import {SpellLearners} from './SpellLearners';
 import { explicitlyExcluded, librarySourceEnabled } from './libraryData';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
@@ -29,7 +30,7 @@ export function LibraryDocument(props:LibraryDocumentProps) {
 const MemoLibraryDocument=memo(function LibraryDocumentContent({ entry, entries, onLink, inspect, collapsed, onCollapse, focus, character, preview, highlight,subclassesOpen=false,editionFilter='character' }: LibraryDocumentProps) {
   const {registry}=useSources();
   const showSubclasses=subclassesOpen&&['class','subclass'].includes(entry.kind);
-  const roots=useMemo(()=>{if(!showSubclasses||entry.kind==='subclass')return [entry];const parent=entry.kind==='class'?entry:entries.find(e=>classMatches(entry,e));return parent?entries.filter(e=>e.kind==='subclass'&&classMatches(e,parent)&&librarySourceEnabled(character,e)&&wikiEditionAllows(e,character,editionFilter)).sort((a,b)=>compareSources(a.source,b.source,registry)||a.name.localeCompare(b.name,'zh')):[entry];},[entry,entries,showSubclasses,registry,character.profile.enabledSources,character.profile.exceptions,character.edition,character.profile.optional.legacy,editionFilter]);
+  const roots=useMemo(()=>{if(!showSubclasses||entry.kind==='subclass')return [entry];const classes=entryKindIndex(entries).get('class')||[],subclasses=entryKindIndex(entries).get('subclass')||[];const parent=entry.kind==='class'?entry:classes.find(e=>classMatches(entry,e));return parent?subclasses.filter(e=>classMatches(e,parent)&&librarySourceEnabled(character,e)&&wikiEditionAllows(e,character,editionFilter)).sort((a,b)=>compareSources(a.source,b.source,registry)||a.name.localeCompare(b.name,'zh')):[entry];},[entry,entries,showSubclasses,registry,character.profile.enabledSources,character.profile.exceptions,character.edition,character.profile.optional.legacy,editionFilter]);
   const effectiveCollapsed=focus?[]:collapsed;
   const ref = useRef<HTMLDivElement>(null);
   const sections = useMemo(() => {
@@ -66,8 +67,9 @@ const MemoLibraryDocument=memo(function LibraryDocumentContent({ entry, entries,
     const baseDepth=showSubclasses?1:0;
     if(showSubclasses)result.push({id:prefix+'body',name:root.name,english:root.english,source:root.source,page:root.page,depth:0,body:[],reference:root,excluded:explicitlyExcluded(character,root),subclassHeading:true});
     walk(root.entries, prefix+'section',baseDepth,new Set(),undefined,root);
+    const featureBucket = entryKindIndex(entries).get('feature') || [];
     for (const [index, group] of (root.raw.optionalfeatureProgression || []).entries()) {
-      const options = entries.filter(e => e.raw._category === 'optionalfeature' && editionAllows(e,entryEdition(root)==='both'?character.edition:entryEdition(root) as '2014'|'2024') && librarySourceEnabled(character,e) && (e.raw.featureType || []).some((t: string) => (group.featureType || []).includes(t)));
+      const options = featureBucket.filter(e => e.raw._category === 'optionalfeature' && editionAllows(e,entryEdition(root)==='both'?character.edition:entryEdition(root) as '2014'|'2024') && librarySourceEnabled(character,e) && (e.raw.featureType || []).some((t: string) => (group.featureType || []).includes(t)));
       if (!options.length) continue;
       result.push({id:`${prefix}options-${index}`, name:group.name, english:group.ENG_name, depth:baseDepth, body:[],excluded:explicitlyExcluded(character,root)});
       for (const option of options) result.push({id:`${prefix}option-${option.id}`,name:option.name,english:option.english,source:option.source,page:option.page,depth:baseDepth+1,body:option.entries,reference:option,excluded:explicitlyExcluded(character,root)||explicitlyExcluded(character,option)});

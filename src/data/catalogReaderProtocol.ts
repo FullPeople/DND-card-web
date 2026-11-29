@@ -8,12 +8,13 @@ export type CatalogReadResponse={type:'batch';sequence:number;buffer:ArrayBuffer
 /** Entries and source snapshots are JSON data. Encode off the page thread to
  * avoid a large structured clone on every worker message. Oversized individual
  * entries remain whole; entry boundaries and order are never changed. */
-export function* catalogBatchBuffers(entries:readonly Entry[],limit=128*1024){
+export function* catalogBatchBuffers(entries:readonly Entry[],limit=2*1024*1024){
+ const maxItems=limit<=128*1024?50:2500;
  let parts:string[]=[],size=2;
  const bytes=()=>new TextEncoder().encode('['+parts.join(',')+']').buffer;
  for(const entry of entries){
   const part=JSON.stringify(entry);
-  if(parts.length&&(size+part.length+1>limit||parts.length>=50)){yield bytes();parts=[];size=2;}
+  if(parts.length&&(size+part.length+1>limit||parts.length>=maxItems)){yield bytes();parts=[];size=2;}
   parts.push(part);size+=part.length+1;
  }
  if(parts.length)yield bytes();

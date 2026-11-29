@@ -10,8 +10,8 @@ export function readViewMemo(limit=4){
  };
 }
 
-export function useReadViewMemo<T>(enabled:boolean,compute:()=>T,deps:readonly unknown[]):T{
+export function useReadViewMemo<T>(enabled:boolean,compute:()=>T,deps:readonly unknown[],limit=24):T{
  const cache=useRef<ReturnType<typeof readViewMemo>|undefined>(undefined);
- if(!cache.current)cache.current=readViewMemo();
+ if(!cache.current)cache.current=readViewMemo(limit);
  return useMemo(()=>enabled?cache.current!(deps,compute):compute(),[enabled,...deps]);
 }

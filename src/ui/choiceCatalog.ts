@@ -1,10 +1,19 @@
 import {editionAllows,selectionAllowed,selectionEffectsAllowed,skillKey,type Character,type Entry} from '../core/model';
+import {entryKindIndex} from '../core/entryNameIndex';
 import type {ChoiceOption,SheetChoice} from '../core/automation/choices';
 import {facetsFor,tabOf,type FacetSelection,type LibraryTab} from './libraryData';
-const key=(s:unknown)=>String(s||'').trim().toLocaleLowerCase();
+
+const key=(s:unknown)=>String(s||'').trim().toLowerCase();
 const wikiEntry=(entry:Entry)=>!entry.raw._choiceConcept&&entry.raw._category!=='inlineChoice'&&!entry.raw._custom;
-const identity=(entry:Entry)=>JSON.stringify([entry.kind,entry.source,key(entry.english||entry.name),...['className','classSource','level','_category'].map(k=>key(entry.raw[k]))]);
+const identityCache=new WeakMap<Entry,string>();
+function identity(entry:Entry):string{
+ const cached=identityCache.get(entry);if(cached!==undefined)return cached;
+ const value=`${entry.kind}\0${entry.source}\0${key(entry.english||entry.name)}\0${key(entry.raw.className)}\0${key(entry.raw.classSource)}\0${key(entry.raw.level)}\0${key(entry.raw._category)}`;
+ identityCache.set(entry,value);
+ return value;
+}
 const choiceAllows=(c:Character,choice:SheetChoice,entry:Entry)=>choice.sourceProgression?selectionEffectsAllowed(c,entry)&&(entry.edition==='both'||choice.ownerEdition==='both'||entry.edition===choice.ownerEdition):selectionAllowed(c,entry)&&(choice.channel==='tools'||editionAllows(entry,c.edition));
+
 /** Resolve candidates in one catalog pass, including older saved entry aliases. */
 export function choiceEntryMatcher(c:Character,choice:SheetChoice):(entry:Entry)=>ChoiceOption|undefined{
  const ids=new Map<string,number>(),identities=new Map<string,number>(),skills=new Map<string,ChoiceOption>();
@@ -30,7 +39,22 @@ export function optionForEntry(c:Character,choice:SheetChoice,entry:Entry):Choic
  return choice.options.find(o=>wikiEntry(o.entry)&&(o.entry.id===entry.id||o.entry.kind===entry.kind&&o.entry.source===entry.source&&key(o.entry.english||o.entry.name)===key(entry.english||entry.name)&&['className','classSource','level','_category'].every(k=>key(o.entry.raw[k])===key(entry.raw[k]))));
 }
 export function choiceCatalog(c:Character,choice:SheetChoice,catalog:Entry[]):{wiki:boolean;tab:LibraryTab;entries:Entry[];filters:FacetSelection}{
- const match=choiceEntryMatcher(c,choice),matched=catalog.flatMap(entry=>{const option=match(entry);return option?[{entry,option}]:[]}),entries=matched.map(row=>row.entry),values=new Set(matched.map(row=>row.option.value)),wiki=!!choice.catalogKind&&choice.options.every(o=>wikiEntry(o.entry))||['skills','spells'].includes(choice.channel)||choice.channel==='tools'&&choice.options.every(o=>wikiEntry(o.entry))||choice.channel!=='equipment'&&choice.options.length>0&&choice.options.every(o=>o.unavailable==='引用资料尚未加载，不能确认此项。'||values.has(o.value));
+ const match=choiceEntryMatcher(c,choice);
+ let pool:readonly Entry[]=catalog;
+ if(catalog.length>64){
+  const byKind=entryKindIndex(catalog);
+  if(choice.channel==='skills')pool=byKind.get('rule')||[];
+  else{
+   const kinds=new Set<Entry['kind']>();
+   if(choice.catalogKind)kinds.add(choice.catalogKind);
+   for(const o of choice.options)if(wikiEntry(o.entry))kinds.add(o.entry.kind);
+   pool=kinds.size===1?(byKind.get([...kinds][0])||[]):kinds.size>1?[...kinds].flatMap(k=>byKind.get(k)||[]):[];
+  }
+ }
+ const matched:{entry:Entry;option:ChoiceOption}[]=[];
+ for(const entry of pool){const option=match(entry);if(option)matched.push({entry,option});}
+ const entries=matched.map(row=>row.entry),values=new Set(matched.map(row=>row.option.value));
+ const wiki=!!choice.catalogKind&&choice.options.every(o=>wikiEntry(o.entry))||['skills','spells'].includes(choice.channel)||choice.channel==='tools'&&choice.options.every(o=>wikiEntry(o.entry))||choice.channel!=='equipment'&&choice.options.length>0&&choice.options.every(o=>o.unavailable==='引用资料尚未加载，不能确认此项。'||values.has(o.value));
  const tab:LibraryTab=choice.channel==='skills'?'rule':choice.channel==='tools'?'item':choice.channel==='spells'?'spell':choice.catalogKind==='feat'?'feat':entries[0]?tabOf(entries[0]):'class';
  const filters:FacetSelection={};
  if(wiki){const owner=c.selections.find(s=>s.id===choice.ownerId),phb=c.edition==='2024'?'XPHB':'PHB',sources=[...new Set(entries.map(e=>e.source))];filters.source={include:choice.channel==='skills'||choice.channel==='spells'&&(sources.includes(phb)||!sources.length)?[phb]:sources.includes(owner?.entry.source||'')?[owner!.entry.source]:sources,exclude:[]};

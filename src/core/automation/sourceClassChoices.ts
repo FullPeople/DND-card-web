@@ -1,4 +1,5 @@
 import {ABILITIES,selectionEffectsAllowed,type Character,type Entry,type Selection} from '../model';
+import {entryKindIndex} from '../entryNameIndex';
 import {candidateReason,evaluate} from '../engine';
 import {activeSelections} from './active';
 import {resolveEntryReference,matchesReference} from '../entryReferences';
@@ -37,11 +38,14 @@ export function sourceFeatFilterCategory(text:unknown):string|undefined{
  if(typeof text!=='string'||!/(?:获得|选择).*(?:一项|一个|1)/.test(text))return;
  return text.match(/\{@filter ([^|}]+)\|feats\|category=([^|}]+)/)?.[2].trim().toLowerCase();
 }
-function linkedClassFeatFilters(c:Character,owner:Selection,known:Entry[],group:{name?:string;ENG_name?:string;category?:unknown},atGrant:number):string[]{
+function resolveWithOverlay(ref:string,overlays:Entry[],catalog:Entry[],kind:Entry['kind']){
+ return resolveEntryReference(ref,overlays,kind)||resolveEntryReference(ref,catalog,kind);
+}
+function linkedClassFeatFilters(c:Character,owner:Selection,overlays:Entry[],catalog:Entry[],group:{name?:string;ENG_name?:string;category?:unknown},atGrant:number):string[]{
  const groupNames=[group.name,group.ENG_name].map(key).filter(Boolean),categories=list(group.category).map(key);
  if(!groupNames.length)return [];
  const refs=list(owner.entry.raw.classFeatures).flatMap(raw=>{const ref=typeof raw==='string'?raw:raw&&typeof raw==='object'?(raw as {classFeature?:unknown}).classFeature:undefined;return typeof ref==='string'&&Number(ref.split('|')[3])===atGrant?[ref]:[];});
- const features=c.selections.filter(row=>row.parentId===owner.id&&row.entry.kind==='feature'&&key(row.entry.source)===key(owner.entry.source)&&names(row.entry).some(name=>groupNames.includes(name))&&refs.some(ref=>row.grantKey===`ref:${ref}`&&resolveEntryReference(ref,known,'feature')?.id===row.entry.id));
+ const features=c.selections.filter(row=>row.parentId===owner.id&&row.entry.kind==='feature'&&key(row.entry.source)===key(owner.entry.source)&&names(row.entry).some(name=>groupNames.includes(name))&&refs.some(ref=>row.grantKey===`ref:${ref}`&&resolveWithOverlay(ref,overlays,catalog,'feature')?.id===row.entry.id));
  if(features.length!==1)return []; // Ambiguous or unrelated rewards stay separate.
  const feature=features[0];
  return feature.entry.entries.flatMap((text,index)=>{
@@ -64,19 +68,19 @@ export function sourceProgressionCount(value:unknown,at:number):number|undefined
 /** Only an active, declared source grant can satisfy the reviewed prerequisite.
  * A matching display name, manual copy, future reference or dismissed grant cannot.
  */
-function ownedFightingStylePrerequisite(c:Character,owner:Selection,known:Entry[],required?:string){
+function ownedFightingStylePrerequisite(c:Character,owner:Selection,overlays:Entry[],catalog:Entry[],required?:string){
  if(!level(owner)||!selectionEffectsAllowed(c,owner.entry))return;
  const refs=list(owner.entry.raw.classFeatures).flatMap(raw=>{const ref=typeof raw==='string'?raw:raw&&typeof raw==='object'?(raw as {classFeature?:unknown}).classFeature:undefined;return typeof ref==='string'?[ref]:[];});
  return c.selections.find(row=>row.parentId===owner.id&&row.entry.kind==='feature'&&row.entry.raw._category==='classFeature'&&selectionEffectsAllowed(c,row.entry)&&
   !!fightingStylePrerequisiteEvidence(owner.entry,row.entry)&&Number(row.entry.raw.level)<=level(owner)&&
   !c.dismissedFeatures?.includes(`${owner.id}|${row.grantKey}`)&&(!required||names(row.entry).includes(key(required)))&&
-  refs.some(ref=>row.grantKey===`ref:${ref}`&&resolveEntryReference(ref,known,'feature')?.id===row.entry.id));
+  refs.some(ref=>row.grantKey===`ref:${ref}`&&resolveWithOverlay(ref,overlays,catalog,'feature')?.id===row.entry.id));
 }
 /** Unknown prerequisite shapes remain unavailable; a choice never repairs them. */
 export function sourceChoicePrerequisite(c:Character,entry:Entry,owner:Selection,optional:boolean,known:Entry[]=c.selections.map(row=>row.entry),choiceId?:string):string|undefined{
- return sourceChoicePrerequisiteWithEvaluation(c,entry,owner,optional,known,choiceId,()=>evaluate(c));
+ return sourceChoicePrerequisiteWithEvaluation(c,entry,owner,optional,[],known,choiceId,()=>evaluate(c));
 }
-function sourceChoicePrerequisiteWithEvaluation(c:Character,entry:Entry,owner:Selection,optional:boolean,known:Entry[],choiceId:string|undefined,derive:()=>ReturnType<typeof evaluate>):string|undefined{
+function sourceChoicePrerequisiteWithEvaluation(c:Character,entry:Entry,owner:Selection,optional:boolean,overlays:Entry[],catalog:Entry[],choiceId:string|undefined,derive:()=>ReturnType<typeof evaluate>):string|undefined{
  const alternatives=entry.raw.prerequisite;if(alternatives===undefined)return;
  // Only these exact reviewed invocations omit class.source in their frozen
  // prerequisite. Resolve that omission to their verified PHB owner, never to
@@ -117,9 +121,9 @@ function sourceChoicePrerequisiteWithEvaluation(c:Character,entry:Entry,owner:Se
     if(!value.some(ref=>activeOwnedFeat(c,entry,ref)))return '尚未具备来源和版本匹配且当前有效的所需专长。';
    }else if(field==='feature'&&!optional&&key(entry.raw.category)==='fs'){
     if(!Array.isArray(value)||value.length!==1||typeof value[0]!=='string'||!value[0].trim())return '此特性前置结构尚未核对。';
-    if(!ownedFightingStylePrerequisite(c,owner,known,value[0]))return '尚未具备来源明确授予且当前有效的所需职业特性。';
+    if(!ownedFightingStylePrerequisite(c,owner,overlays,catalog,value[0]))return '尚未具备来源明确授予且当前有效的所需职业特性。';
    }else if(field==='otherSummary'&&!optional){
-    const feature=ownedFightingStylePrerequisite(c,owner,known),evidence=feature&&fightingStyleAlternativeEvidence(owner.entry,feature.entry,entry);
+    const feature=ownedFightingStylePrerequisite(c,owner,overlays,catalog),evidence=feature&&fightingStyleAlternativeEvidence(owner.entry,feature.entry,entry);
     if(!feature||!evidence||!value||typeof value!=='object'||Array.isArray(value))return '此前置条件仍需手动核对，不能由本入口确认。';
     const summary=value as Record<string,unknown>,keys=Object.keys(summary);
     // These two reviewed alternatives state the same source-qualified class
@@ -137,19 +141,26 @@ function sourceChoicePrerequisiteWithEvaluation(c:Character,entry:Entry,owner:Se
  return results.some(reason=>reason===undefined)?undefined:results[0];
 }
 
-export function sourceClassChoices(c:Character,known:Entry[]):SheetChoice[]{
+export function sourceClassChoices(c:Character,catalog:Entry[],extraSelected:Entry[]=[]):SheetChoice[]{
+ const classes=c.selections.filter(row=>row.entry.kind==='class');
+ if(!classes.length)return [];
  // Share only this unchanged call's pure derivation. A later call always
  // recomputes, including mutations of the same saved character object.
  let derived:ReturnType<typeof evaluate>|undefined;const derive=()=>derived??=evaluate(c);
- known=[...Object.values(c.classChoiceSnapshots||{}),...known];
+ const overlays=[...Object.values(c.classChoiceSnapshots||{}),...extraSelected];
+ const byKind=entryKindIndex(catalog);
+ let optionalPool:Entry[]|undefined,featPool:Entry[]|undefined;
+ const getOptionalPool=()=>optionalPool??=[...overlays.filter(e=>e.kind==='feature'&&e.raw._category==='optionalfeature'),...(byKind.get('feature')||[]).filter(e=>e.raw._category==='optionalfeature')];
+ const getFeatPool=()=>featPool??=[...overlays.filter(e=>e.kind==='feat'),...(byKind.get('feat')||[])];
  const out:SheetChoice[]=[];
- for(const owner of c.selections.filter(row=>row.entry.kind==='class')){
+ for(const owner of classes){
   const restricted=!selectionEffectsAllowed(c,owner.entry),at=level(owner);
   const sourceCard={...c,edition:owner.entry.edition==='both'?c.edition:owner.entry.edition,profile:{...c.profile,optional:{...c.profile.optional,legacy:false}}};
   const add=(id:string,label:string,count:number,candidates:Entry[],optional:boolean,hint?:string,recordOnly=optional,support?:ClassChoiceSupport,duplicateChoiceIds:string[]=[])=>{
-   candidates=candidates.filter((entry,index)=>candidates.findIndex(other=>other.id===entry.id)===index);
+   const seenIds=new Set<string>();
+   candidates=candidates.filter(entry=>{if(seenIds.has(entry.id))return false;seenIds.add(entry.id);return true;});
    const saved=c.answers[id]??duplicateChoiceIds.flatMap(alias=>c.answers[alias]||[]),options:ChoiceOption[]=candidates.map(entry=>({value:entry.id,label:entry.name,entry,
-    grant:recordOnly?undefined:entry,unavailable:candidateReason({...sourceCard,selections:c.selections.filter(s=>s.requirementId!==id&&!duplicateChoiceIds.includes(s.requirementId||''))},entry)||sourceChoicePrerequisiteWithEvaluation(c,entry,owner,optional,known,id,derive)}));
+    grant:recordOnly?undefined:entry,unavailable:candidateReason({...sourceCard,selections:c.selections.filter(s=>s.requirementId!==id&&!duplicateChoiceIds.includes(s.requirementId||''))},entry)||sourceChoicePrerequisiteWithEvaluation(c,entry,owner,optional,overlays,catalog,id,derive)}));
    const slots=Array.from({length:Math.max(count,saved.length)},(_,index)=>saved[index]||'');
    const selected=restricted?[]:saved.slice(0,count).filter((value,index,values)=>options.some(option=>option.value===value&&!option.unavailable)&&(values.indexOf(value)===index||options.find(option=>option.value===value)?.entry.raw.repeatable===true));
    out.push({id,ownerId:owner.id,label,count,options,slots,selected,complete:selected.length===count&&count>0,restricted,channel:'content',catalogKind:optional?'feature':'feat',sourceProgression:optional?'optional':'feat',ownerEdition:owner.entry.edition,support,duplicateChoiceIds,
@@ -159,7 +170,7 @@ export function sourceClassChoices(c:Character,known:Entry[]):SheetChoice[]{
    if(!raw||typeof raw!=='object')return;const group=raw as {name?:string;featureType?:unknown;progression?:unknown};
    const types=list(group.featureType).filter((type):type is string=>typeof type==='string').map(key),count=sourceProgressionCount(group.progression,at);
    if(count===0&&!c.answers[`${owner.id}:class-optional:${index}`]?.some(Boolean))return;
-   const candidates=types.length?known.filter(entry=>entry.kind==='feature'&&entry.raw._category==='optionalfeature'&&list(entry.raw.featureType).some(type=>types.includes(key(type)))&&(entry.edition==='both'||entry.edition===owner.entry.edition)):[];
+   const candidates=types.length?getOptionalPool().filter(entry=>list(entry.raw.featureType).some(type=>types.includes(key(type)))&&(entry.edition==='both'||entry.edition===owner.entry.edition)):[];
    add(`${owner.id}:class-optional:${index}`,group.name||'职业可选特性',count??0,count===undefined?[]:candidates,true,count===undefined?'此来源的进度结构尚未核对；已有记录保留。':undefined,true,optionalChoiceSupport(owner.entry,types,count,at,group.progression));
    if(invocationProgression(owner.entry,group)){
     const choice=out.at(-1)!,source=invocationSource(c,owner,group);choice.hint=invocationChoiceHint;
@@ -167,7 +178,7 @@ export function sourceClassChoices(c:Character,known:Entry[]):SheetChoice[]{
     choice.support={rule:'verified',execution:'existing-grants',publication:'unverified',reason:invocationChoiceHint};
     for(const option of choice.options){
      const rule=invocationRule(option.entry);if(!rule)continue;
-     const active=activeSelections(c);option.unavailable=candidateReason({...sourceCard,selections:active.filter(row=>row.requirementId!==choice.id)},option.entry)||sourceChoicePrerequisiteWithEvaluation(c,option.entry,owner,true,known,undefined,derive);
+     const active=activeSelections(c);option.unavailable=candidateReason({...sourceCard,selections:active.filter(row=>row.requirementId!==choice.id)},option.entry)||sourceChoicePrerequisiteWithEvaluation(c,option.entry,owner,true,overlays,catalog,undefined,derive);
      const manual=active.some(row=>row.requirementId!==choice.id&&!row.grantKey?.startsWith('choice:')&&invocationRule(row.entry)?.reference===rule.reference);
      if(manual)option.unavailable||='同来源祈唤已有手工条目，未重复授予；手工记录保留。';
      if(!source)option.unavailable||='魔能祈唤的来源职业特性当前不可用；学习记录保留。';
@@ -183,10 +194,10 @@ export function sourceClassChoices(c:Character,known:Entry[]):SheetChoice[]{
    for(const [step,value] of Object.entries(group.progression)){
     const grantedAt=Number(step);if(!/^\d+$/.test(step)||!Number.isSafeInteger(grantedAt)||grantedAt<1||!Number.isSafeInteger(value)||Number(value)<1||Number(value)>100)continue;
     const unrestrictedCategory=categories.includes('eb')&&owner.entry.edition==='2024'&&grantedAt===19;
-    const candidates=known.filter(entry=>entry.kind==='feat'&&(categories.includes(key(entry.raw.category))||unrestrictedCategory)&&(entry.edition==='both'||entry.edition===owner.entry.edition));
+    const candidates=getFeatPool().filter(entry=>(categories.includes(key(entry.raw.category))||unrestrictedCategory)&&(entry.edition==='both'||entry.edition===owner.entry.edition));
     for(let slot=0;slot<Number(value);slot++){
      const id=`${owner.id}:class-feat:${index}:${step}:${slot}`;
-     const aliases=Number(value)===1?linkedClassFeatFilters(c,owner,known,group,grantedAt):[];
+     const aliases=Number(value)===1?linkedClassFeatFilters(c,owner,overlays,catalog,group,grantedAt):[];
      if(grantedAt>at&&!c.answers[id]?.some(Boolean)&&!aliases.some(alias=>c.answers[alias]?.some(Boolean)))continue;
      add(id,`${group.name||'职业专长'}（职业 ${step} 级）`,grantedAt<=at?1:0,candidates,false,undefined,false,undefined,aliases);out.at(-1)!.grantLevel=grantedAt;
     }
@@ -198,16 +209,16 @@ export function sourceClassChoices(c:Character,known:Entry[]):SheetChoice[]{
    const ref=typeof raw==='string'?raw:raw&&typeof raw==='object'?(raw as {classFeature?:unknown}).classFeature:undefined;
    if(typeof ref!=='string')continue;
    const atGrant=Number(ref.split('|')[3]);if(!Number.isSafeInteger(atGrant)||atGrant<1)continue;
-   const feature=resolveEntryReference(ref,known,'feature');if(!feature)continue;
+   const feature=resolveWithOverlay(ref,overlays,catalog,'feature');if(!feature)continue;
    if(legacyFeatEvidence(owner.entry,feature)){
     const id=`${owner.id}:class-legacy-feat:${feature.id}`;if(atGrant>at&&!c.answers[id]?.some(Boolean))continue;
     const ability:Entry={...feature,id:`${owner.entry.id}#legacy-ability-record`,name:'属性提升方案',english:'Recorded ability improvement',entries:['保存本次属性提升方案；已核对的职业授予可另行明确分配，未确认前不改变属性。'],raw:{_choiceConcept:true,_classAbilityRecord:true},effects:undefined,choices:undefined};
-    const feats=known.filter(entry=>entry.kind==='feat'&&(entry.edition==='both'||entry.edition===owner.entry.edition));
+    const feats=getFeatPool().filter(entry=>entry.edition==='both'||entry.edition===owner.entry.edition);
     add(id,`${feature.name} / 可选专长（职业 ${atGrant} 级）`,atGrant<=at?1:0,[ability,...feats],false,'选择属性提升方案，或在规则设置允许可选专长时记录替代专长。已核对的职业 ASI 可在确认尚未计入基础值后单独分配；已适配替代专长需另行明确确认，其他专长效果仍手动。护甲前提按来源职业等级及稳定来源顺序保守核对，不推断兼职升级时间线；先后不明确的同级原始训练不能充当前提。',true,legacyRecordSupport);
     out.at(-1)!.evidenceEntries=[feature];out.at(-1)!.grantLevel=atGrant;
     continue;
    }
-   const typed=feature.entries.flatMap(node=>typeof node==='string'?[...node.matchAll(/\{@feat ([^}]+)\}/g)].map(match=>resolveEntryReference(match[1],known,'feat')):[]).filter((entry):entry is Entry=>!!entry);
+   const typed=feature.entries.flatMap(node=>typeof node==='string'?[...node.matchAll(/\{@feat ([^}]+)\}/g)].map(match=>resolveWithOverlay(match[1],overlays,catalog,'feat')):[]).filter((entry):entry is Entry=>!!entry);
    const grant=typed.find(abilityImprovement);
    if(!grant){
     if(atGrant<=at&&feature.entries.some(node=>typeof node==='string'&&/\{@5etools [^|}]+\|feats\.html\}/.test(node))&&typed.length===0){
@@ -217,7 +228,7 @@ export function sourceClassChoices(c:Character,known:Entry[]):SheetChoice[]{
    }
    const id=`${owner.id}:class-typed-feat:${feature.id}`;
    if(atGrant>at&&!c.answers[id]?.some(Boolean))continue;
-   const candidates=known.filter(entry=>entry.kind==='feat'&&(entry.edition==='both'||entry.edition===owner.entry.edition));
+   const candidates=getFeatPool().filter(entry=>entry.edition==='both'||entry.edition===owner.entry.edition);
    add(id,`${feature.name}（职业 ${atGrant} 级）`,atGrant<=at?1:0,candidates,false,'记录本次职业授予的专长；仅已适配机制生效。已核对的 XPHB 属性值提升可在确认尚未计入手工基础值后单独分配，不改写基础属性；其他分配仍手动。',false,{rule:modernFeatEvidence(owner.entry,feature)?'verified':'source-declared',execution:'existing-grants',publication:'unverified',reason:'专长选择关联已实现；已核对的 XPHB 属性值提升需另行明确确认和分配，其他未适配效果仍手动。'});
    // The chosen feat can differ from the typed ASI identity. Preserve both
    // references so catalog absence cannot turn a confirmed grant into no grant.

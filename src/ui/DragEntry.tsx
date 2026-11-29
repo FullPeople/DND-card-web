@@ -1,5 +1,5 @@
 import {useSheetContext} from './scopedSheetContext';
-import { createContext, useCallback, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type ButtonHTMLAttributes, type HTMLAttributes } from 'react';
+import { createContext, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type ButtonHTMLAttributes, type HTMLAttributes } from 'react';
 import {isActiveSheetTarget} from '../platform/activeSheet';
 import { candidateReason } from '../core/engine';
 import { type Character, type Entry, type Kind, type Requirement } from '../core/model';
@@ -23,13 +23,20 @@ type Drag = { editing:boolean; preservePage:boolean; entry?: Entry; intent:Entry
 export const DragContext = createContext<Drag | null>(null);
 export function EntryDragProvider({ character, receive, children, editing=false, preservePage=false, disabledReason }: { preservePage?:boolean; editing?:boolean; disabledReason?:string; character: Character; receive: (entry: Entry, requirement?: Requirement) => void; children: ReactNode }) {
   const {format}=useSources();
-  const [entry, setEntry] = useState<Entry>(); const [intent,setIntent]=useState<EntryDragIntent>('entry'); const [over, setOver] = useState<string>(); const [hoverTab, setHoverTab] = useState<string>();
+  const [entry, setEntry] = useState<Entry>(); const [intent,setIntent]=useState<EntryDragIntent>('entry'); const [hoverTab, setHoverTab] = useState<string>();
+  const overElement = useRef<HTMLElement | null>(null);
+  const setOverElement = (next: HTMLElement | null) => {
+    if (overElement.current === next) return;
+    overElement.current?.classList.remove('drop-over');
+    overElement.current = next;
+    next?.classList.add('drop-over');
+  };
   const zones = useRef(new Map<string, Zone>()), latest = useRef({ character, receive,editing,disabledReason }), cancel = useRef<(() => void) | undefined>(undefined);
   latest.current = { character, receive,editing,disabledReason };
   useLayoutEffect(() => () => cancel.current?.(), []);
   const hitCache=useRef<{hit:Element|null;item:Entry;intent:EntryDragIntent;character:Character;result:ReturnType<typeof find>}|undefined>(undefined);
-  const register = useCallback((id: string, zone: Zone) => { zones.current.set(id, zone);hitCache.current=undefined; return () => { zones.current.delete(id);hitCache.current=undefined; }; }, []);
-  const clear = () => { setEntry(undefined); setIntent('entry'); hitCache.current=undefined; setOver(undefined); setHoverTab(undefined); };
+  const register = useCallback((id: string, zone: Zone) => { zones.current.set(id, zone);hitCache.current=undefined; return () => { if (overElement.current === zone.element) setOverElement(null); zones.current.delete(id);hitCache.current=undefined; }; }, []);
+  const clear = () => { setOverElement(null); setEntry(undefined); setIntent('entry'); hitCache.current=undefined; setHoverTab(undefined); };
   function find(hit: Element | null, item: Entry, intent:EntryDragIntent) {
     for(let node=hit?.closest<HTMLElement>('[data-drop-zone]');node;node=node.parentElement?.closest<HTMLElement>('[data-drop-zone]')){
       const id=node.dataset.dropZone,zone=id?zones.current.get(id):undefined;
@@ -44,7 +51,7 @@ export function EntryDragProvider({ character, receive, children, editing=false,
     const intent=entryDragIntent(item,{libraryTab:event.currentTarget.closest<HTMLElement>('[data-library-tab]')?.dataset.libraryTab,trainingSource:!!event.currentTarget.closest('[data-entry-drag-intent="training"],.training-row')});
     const keepPage=preservePage||intent!=='training'&&item.kind==='item'&&!!event.currentTarget.closest('.inline-reference,.training-row');
     cancel.current = pointerDrag(event, { title: item.name, subtitle: `${format(item.source)}`, start: () => {setEntry(item);setIntent(intent);window.dispatchEvent(new CustomEvent('entry-drag-start',{detail:{entry:item,intent,preservePage:keepPage}}));}, cancel: clear,
-      move: (_point, hit) => {const old=hitCache.current;const match=old&&old.hit===hit&&old.item===item&&old.intent===intent&&old.character===latest.current.character?old.result:find(hit,item,intent);hitCache.current={hit,item,intent,character:latest.current.character,result:match};setOver(match?.id); setHoverTab(hit?.closest<HTMLElement>('[data-sheet-tab]')?.dataset.sheetTab); },
+      move: (_point, hit) => {const old=hitCache.current;const match=old&&old.hit===hit&&old.item===item&&old.intent===intent&&old.character===latest.current.character?old.result:find(hit,item,intent);hitCache.current={hit,item,intent,character:latest.current.character,result:match};setOverElement(match?.zone.element || null); const nextTab = hit?.closest<HTMLElement>('[data-sheet-tab]')?.dataset.sheetTab; setHoverTab(prev => prev === nextTab ? prev : nextTab); },
       finish: (_point, hit) => {
         const target=find(hit,item,intent),nearest=hit?.closest<HTMLElement>('[data-drop-zone]'),zone=nearest?.dataset.dropZone?zones.current.get(nearest.dataset.dropZone):undefined;
         clear();if(!target&&!zone&&!hit?.closest('.paper'))return;
@@ -65,7 +72,9 @@ export function EntryDragProvider({ character, receive, children, editing=false,
       current.onReceive?.(item);window.dispatchEvent(new CustomEvent('workbench-error',{detail:`已填入「${item.name}」的${zone.element.querySelector('dt')?.textContent||'熟练项'}记录。`}));
     }}));
   }
-  return <DragContext.Provider value={{ editing,preservePage,entry,intent, character, over, hoverTab, register, start }}><EntryApplicationContext.Provider value={applicationTargets}>{children}</EntryApplicationContext.Provider></DragContext.Provider>;
+  const startDrag = useCallback((event: PointerEvent, item: Entry) => start(event, item), [preservePage, format]);
+  const dragValue = useMemo(() => ({ editing, preservePage, entry, intent, character, hoverTab, register, start: startDrag }), [editing, preservePage, entry, intent, character, hoverTab, register, startDrag]);
+  return <DragContext.Provider value={dragValue}><EntryApplicationContext.Provider value={applicationTargets}>{children}</EntryApplicationContext.Provider></DragContext.Provider>;
 }
 export function EntryDraggable({ entry, children, dragEnabled = true, onContextMenu, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { entry: Entry; dragEnabled?: boolean }) {
   const drag = useSheetContext('drag',DragContext);
@@ -78,5 +87,5 @@ export function DropZone({ children, requirement, kinds, className = '', onRecei
   const register = drag?.register;
   useLayoutEffect(() => register?.(id, { element: element.current!, requirement, kinds, onReceive, allowExisting, accepts, rejectReason, wholePaper,referenceOnly,training }), [register, id, requirement, kinds, onReceive, allowExisting, accepts, rejectReason, wholePaper,referenceOnly,training]);
   const ready = !!drag?.entry && compatible(drag.character, drag.entry, { requirement, kinds, allowExisting, accepts,rejectReason,referenceOnly,training },drag.intent);
-  return <div {...props} ref={element} className={`drop-zone ${className} ${ready ? 'drop-ready' : ''} ${ready && drag?.over === id ? 'drop-over' : ''}`} data-drop-zone={id} data-drop-kind={requirement?.kind || kinds?.join(',')}>{children}</div>;
+  return <div {...props} ref={element} className={`drop-zone ${className} ${ready ? 'drop-ready' : ''}`} data-drop-zone={id} data-drop-kind={requirement?.kind || kinds?.join(',')}>{children}</div>;
 }

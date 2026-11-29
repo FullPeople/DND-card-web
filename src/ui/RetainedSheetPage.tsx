@@ -8,8 +8,16 @@ const ALL_PAGES: readonly SheetPage[] = ['主要', '特性', '背景', '法术',
 const same = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length === b.length && a.every((value, index) => Object.is(value, b[index]));
 
+function FrozenBodyInner({ version, render }: { active: boolean; version: readonly unknown[]; render: () => ReactNode }) {
+  const renderedRef = useRef<{ version: readonly unknown[]; node: ReactNode } | undefined>(undefined);
+  if (!renderedRef.current || !same(renderedRef.current.version, version)) {
+    renderedRef.current = { version, node: render() };
+  }
+  return <>{renderedRef.current.node}</>;
+}
+
 const FrozenBody = memo(
-  ({ render }: { active: boolean; version: readonly unknown[]; render: () => ReactNode }) => <>{render()}</>,
+  FrozenBodyInner,
   (prev, next) => !next.active || (prev.active && same(prev.version, next.version)),
 );
 

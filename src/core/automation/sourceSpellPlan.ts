@@ -11,6 +11,7 @@ import {evaluate} from '../engine';
 import {learnedInvocationRule,invocationSpellMatches,invocationCandidate} from './invocations';
 import {sourceOwnerIdentity} from './sourceSpellState';
 import {ABILITIES,selectionAllowed,type Ability,type Character,type Entry,type Issue,type Selection,type SpecialSpell} from '../model';
+import {entryKindIndex} from '../entryNameIndex';
 import {matchesReference} from '../entryReferences';
 import {parentClass} from '../featureOwnership';
 import {casterProfiles} from '../spellcastingRules';
@@ -34,11 +35,13 @@ export function planSourceSpells(c:Character,catalog:Entry[]=[]):{grants:SourceS
  const limitedIssue=limitedSourceUseStateIssue(c);if(limitedIssue)issues.push({id:'limited-source-history',severity:'warning',message:limitedIssue});
  if(!supportedAutomation(c))return {grants,issues,choices};
  const active=new Set(activeSelections(c).map(s=>s.id)),classes=c.selections.filter(s=>s.entry.kind==='class'&&!reviewedAlertIdentity(s.entry)&&!limitedSourceIdentity(s.entry)&&!itemChargeIdentity(s.entry)),total=Math.max(1,classes.reduce((sum,s)=>sum+s.level,0));
+ const owners=c.selections.filter(s=>s.entry.kind!=='spell'&&s.entry.raw.additionalSpells!=null);
  // Saved snapshots win over a newly downloaded edition/revision of the same entry.
- const knownEntries=[...new Map([...c.selections.map(s=>s.entry),...catalog].map(e=>[e.id,e] as const).reverse()).values()];
- const known=knownEntries.filter(e=>e.kind==='spell');
- let spellIdentity:ReturnType<typeof sourceSpellIdentities>|undefined;const identity=(ref:string)=>(spellIdentity??=sourceSpellIdentities(known,true))(ref),fixedGroups=new Map<string,string[]>();
- for(const owner of c.selections.filter(s=>s.entry.kind!=='spell'&&s.entry.raw.additionalSpells!=null)){
+ let knownEntriesCache:Entry[]|undefined,knownSpellsCache:Entry[]|undefined;
+ const getKnownEntries=()=>knownEntriesCache??=[...new Map([...c.selections.map(s=>s.entry),...catalog].map(e=>[e.id,e] as const).reverse()).values()];
+ const getKnownSpells=()=>{if(knownSpellsCache)return knownSpellsCache;const map=new Map<string,Entry>();for(const e of entryKindIndex(catalog).get('spell')||[])if(!map.has(e.id))map.set(e.id,e);for(const s of c.selections)if(s.entry.kind==='spell')map.set(s.entry.id,s.entry);return knownSpellsCache=[...map.values()];};
+ let spellIdentity:ReturnType<typeof sourceSpellIdentities>|undefined;const identity=(ref:string)=>(spellIdentity??=sourceSpellIdentities(getKnownSpells(),true))(ref),fixedGroups=new Map<string,string[]>();
+ for(const owner of owners){
   // Alert's authenticated PHB adapter grants only initiative; edited family
   // copies cannot bypass it through generic additionalSpells or use pools.
   // The genuine XPHB compatibility exception retains its original route.
@@ -91,7 +94,7 @@ export function planSourceSpells(c:Character,catalog:Entry[]=[]):{grants:SourceS
        const classQuery=ref.choose.split('|').some(clause=>clause.split('=')[0]?.trim().toLowerCase()==='class');
        const savedContext=classQuery?sourceSpellChoiceContext(c,choiceKey,owner,ref.choose):undefined;
        if(savedContext?.unavailable){issue(path,savedContext.reason!);return [];}
-       const filterEntries=savedContext?.entries.length?[...new Map([...c.selections.map(row=>row.entry),...savedContext.entries,...catalog].map(entry=>[entry.id,entry] as const).reverse()).values()]:knownEntries;
+       const filterEntries=savedContext?.entries.length?[...new Map([...c.selections.map(row=>row.entry),...savedContext.entries,...catalog].map(entry=>[entry.id,entry] as const).reverse()).values()]:getKnownEntries();
        const filtered=sourceSpellFilter(ref.choose,filterEntries,c.edition,c.profile.optional.legacy,{
         entryAllowed:entry=>selectionAllowed(c,entry),
         sourceEnabled:source=>c.profile.enabledSources.includes(source),
@@ -137,7 +140,7 @@ export function planSourceSpells(c:Character,catalog:Entry[]=[]):{grants:SourceS
       const [uid,castLevel]=ref.split('#'),parts=uid.split('|'),reference=`${parts[0]}|${parts[1]||'PHB'}`;
       if(castLevel&&!/^(c|[1-9])$/.test(castLevel)){issue(path,'施法环阶后缀未支持。');continue;}
       const invocationSpell=(usage==='free'||usage==='invocation-pact')&&reviewedInvocation?.mechanism==='spell'?reviewedInvocation:undefined;
-      const entries=known.filter(e=>invocationSpell?invocationSpellMatches(e,invocationSpell):matchesReference(e,reference));
+      const entries=getKnownSpells().filter(e=>invocationSpell?invocationSpellMatches(e,invocationSpell):matchesReference(e,reference));
       if(entries.length!==1){issue(path+':'+ref,entries.length?'法术引用存在多个身份，未自动任选一条。':`尚未找到 ${reference}，资料加载后再关联。`);continue;}
       const entry=entries[0];
       if(castLevel==='c'&&Number(entry.raw.level)!==0){issue(path+':'+ref,'声明的戏法与条目环阶不符。');continue;}

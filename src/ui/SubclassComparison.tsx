@@ -1,5 +1,6 @@
 import {useMemo,useState} from 'react';
 import {classMatches,type Character,type Entry} from '../core/model';
+import {entryKindIndex} from '../core/entryNameIndex';
 import {resolveEntryReference} from '../core/entryReferences';
 import {librarySourceEnabled} from './libraryData';
 import {wikiEditionAllows} from './wikiEdition';
@@ -8,8 +9,8 @@ import {SourceName} from './SourceName';
 
 export function SubclassComparison({entry,entries,character,editionFilter,onLink}:{entry:Entry;entries:Entry[];character:Character;editionFilter:string;onLink:(reference:string,kind?:string)=>void}){
  const [chosen,setChosen]=useState<string[]>([]);
- const parent=entry.kind==='class'?entry:entries.find(value=>value.kind==='class'&&classMatches(entry,value));
- const options=useMemo(()=>parent?entries.filter(value=>value.kind==='subclass'&&classMatches(value,parent)&&librarySourceEnabled(character,value)&&wikiEditionAllows(value,character,editionFilter)):[],[parent,entries,character,editionFilter]);
+ const parent=useMemo(()=>entry.kind==='class'?entry:(entryKindIndex(entries).get('class')||[]).find(value=>classMatches(entry,value)),[entry,entries]);
+ const options=useMemo(()=>parent?(entryKindIndex(entries).get('subclass')||[]).filter(value=>classMatches(value,parent)&&librarySourceEnabled(character,value)&&wikiEditionAllows(value,character,editionFilter)):[],[parent,entries,character,editionFilter]);
  const selected=options.filter(value=>chosen.includes(value.id));
  const features=(value:Entry):Entry[]=>(value.raw.subclassFeatures||[]).flatMap((pointer:any)=>{const target=resolveEntryReference(typeof pointer==='string'?pointer:pointer.subclassFeature,entries,'feature');return target?[target]:[];});
  const levels=[...new Set(selected.flatMap(value=>features(value).map(feature=>Number(feature.raw.level)||0)))].sort((a,b)=>a-b);

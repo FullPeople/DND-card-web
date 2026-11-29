@@ -1,4 +1,5 @@
 import type {Entry} from './model';
+import {entryNameIndex} from './entryNameIndex';
 const key=(value:unknown)=>String(value??'').trim().toLowerCase();
 const same=(a:unknown,b:unknown)=>key(a)===key(b);
 /** Source UIDs have independent defaults: omitted subclass source is PHB,
@@ -13,6 +14,11 @@ export function matchesReference(entry:Entry,reference:string):boolean{
   (sub?[r.subclassShortName,r.subclassEnglish].some(n=>same(n,p[3]))&&same(r.subclassSource||'PHB',subSource):!r.subclassShortName);
 }
 export function resolveEntryReference(reference:string,entries:Entry[],kind?:Entry['kind']){
+ if(entries.length>32){
+  const head=key(reference.split('|')[0]);
+  const candidates=entryNameIndex(entries).get(head);
+  return candidates?.find(e=>(!kind||e.kind===kind)&&matchesReference(e,reference));
+ }
  return entries.find(e=>(!kind||e.kind===kind)&&matchesReference(e,reference));
 }
 export function ownsSubclassFeature(subclass:Entry,feature:Entry){

@@ -27,7 +27,7 @@ import {OverviewDashboardHost} from './OverviewDashboardHost';
 import {confirmResourceDraftDiscard} from './resourceDraftGuard';
 import {commitDashboardDraft,settleDashboardSave} from '../core/dashboardDraft';
 import {useStartupComplete} from '../platform/startup';
-import {entryNameIndex} from '../core/entryNameIndex';
+import {entryIdIndex,entryNameIndex} from '../core/entryNameIndex';
 import {classEditionSuffix} from '../core/classEdition';
 import {wikiEditionAllows} from './wikiEdition';
 import {LibraryDisplaySettings} from './LibraryDisplaySettings';
@@ -187,7 +187,7 @@ import { Reference } from './Reference';
 
 import { useLibrary } from './useLibrary';
 import {useLibraryFavorites} from './useLibraryFavorites';
-import { explicitlyExcluded, librarySourceEnabled, LIBRARY_TABS, tabOf, matchesLibraryTab, columnsFor, facetsFor, matchesFacets, compareEntries } from './libraryData';
+import { explicitlyExcluded, librarySourceEnabled, LIBRARY_TABS, tabOf, matchesLibraryTab, columnsFor, facetsFor, matchesFacets, compareEntries, libraryTabBuckets, sortLibraryEntries, sortByNameId } from './libraryData';
 
 import { registerOffline } from '../platform/offline';
 import {StorageRecoveryControls} from './StorageRecoveryControls';
@@ -367,7 +367,13 @@ export default function App() {
     const profile=includeNewProfileSources(current.siteSources,defaultSources);
     if(profile!==current.siteSources)persist({...current,siteSources:sourceSettings(profile)});
   },[defaultSources,workspace]);
-  const sourceEntries=useReadViewMemo(localCloudViews,()=>c?allEntries.filter(e=>librarySourceEnabled(c,e)):[],[allEntries,c?.profile.enabledSources]);
+  const sortedWikiCatalog=useMemo(()=>sortByNameId(allEntries),[allEntries]);
+  const enabledSourcesKey=c?.profile.enabledSources.join('\0')||'';
+  const sourceEntries=useReadViewMemo(localCloudViews,()=>{
+    if(!c)return [];
+    const enabledSet=new Set(c.profile.enabledSources);
+    return sortedWikiCatalog.filter(e=>enabledSet.has(e.source)||e.source==='IMPORTED'&&e.packId==='imported'||e.source==='CUSTOM'&&e.packId==='custom'&&e.raw._custom===true&&!e.raw._workbenchCustom);
+  },[sortedWikiCatalog,!!c,enabledSourcesKey]);
   const selectionEntriesCache=useRef(new WeakMap<Selection[],Entry[]>());
   const previousSelectedState=useRef<{lists:Selection[][];entries:Entry[]}>({lists:[],entries:[]});
   const selectedEntries = useMemo(()=>{
@@ -392,6 +398,15 @@ export default function App() {
   const detailPane = useRef<HTMLElement>(null);
   const previewCommit=useRef<{id:string;top:number}|undefined>(undefined);
   const startupComplete=useStartupComplete();
+  useEffect(()=>{
+    if(!startupComplete)return;
+    return afterPaint(()=>{
+      void import('./CharacterPages').catch(()=>{});
+      void import('./SpellsPage').catch(()=>{});
+      void import('./InventoryPage').catch(()=>{});
+      void import('./AutomationPanel').catch(()=>{});
+    });
+  },[startupComplete]);
   const [announcement,setAnnouncement]=useState(()=>(standalone||inWorkbench)&&!(typeof location!=='undefined'&&new URLSearchParams(location.search).has('cloudDraft'))&&announcementPending(readAnnouncementVersion(inWorkbench?'suite':'standalone'),announcementVersionFor(inWorkbench?'suite':'standalone')));
   const [confirmRoomCheck,setConfirmRoomCheck]=useState(false);
   const openAnnouncement=()=>{void announcementPanel.preload().then(()=>setAnnouncement(true)).catch(()=>setNotice('公告未能加载，请检查网络后重试。已保存的角色仍然保留。'));};
@@ -507,8 +522,8 @@ export default function App() {
   const choiceScope=useMemo(()=>c&&activeChoice?choiceCatalog(c,activeChoice,allEntries):undefined,[c,activeChoice,allEntries]);
   function closeChoice(){setChoiceRoute(undefined);if(choiceSnapshot.current){library.restore(choiceSnapshot.current);choiceSnapshot.current=undefined;}}
   function openChoice(id:string,host?:string){if(!c||readOnly||!writable.current||inWorkbench&&(!wb.online||!wb.target?.write))return;const choice=choicesSnapshot?.choices.find(r=>r.id===id);if(!choice)return;
-    choiceSnapshot.current??=library.snapshot();setEditing(true);setChoiceRoute({id,characterId:c.id,host,page:sheetPage});
-    const scope=choiceCatalog(c,choice,allEntries);if(scope.wiki){library.setKind(scope.tab);library.patch({query:'',detailId:undefined,focus:undefined,edition:choice.sourceProgression&&choice.ownerEdition!=='both'?choice.ownerEdition||c.edition:c.edition,filters:scope.filters,sort:scope.tab==='spell'?'level':'source',descending:false},scope.tab);setFillPulse(n=>n+1);}setTab('sheet');
+    choiceSnapshot.current??=library.snapshot();setEditing(true);setChoiceRoute({id,characterId:c.id,host,page:sheetPage});setTab('sheet');
+    const scope=choiceCatalog(c,choice,allEntries);if(scope.wiki){startTransition(()=>{library.setKind(scope.tab);library.patch({query:'',detailId:undefined,focus:undefined,edition:choice.sourceProgression&&choice.ownerEdition!=='both'?choice.ownerEdition||c.edition:c.edition,filters:scope.filters,sort:scope.tab==='spell'?'level':'source',descending:false},scope.tab);setFillPulse(n=>n+1);});}
   }
   useEffect(()=>{if(choiceRoute&&(!activeChoice||!editingRequested||sheetPage!==choiceRoute.page||readOnly||inWorkbench&&(!wb.online||!wb.target?.write)))closeChoice();},[c?.id,choiceRoute?.id,!!activeChoice,editingRequested,sheetPage,readOnly,wb.online,wb.target?.write]);
   useNarrowWikiDrag(tab,setTab,!inWorkbench||workbenchPage==='console'||workbenchPage==='sheet'&&!!wb.target);
@@ -670,12 +685,18 @@ export default function App() {
   async function load(refresh = false,retryKeys:readonly string[] = []) {
     loadController.current?.abort(); const controller = new AbortController(); loadController.current = controller;
     setLoading(true); progressStore.publish(emptyProgress);
-    let lastPublish=0;
+    let lastPublish=0,stage1Published=false;
     try {
       const reader=await(localCloudViews?import('../data/catalogReader'):import('../data/catalog'));
       await reader.loadCatalog(batch => {
         batch.forEach(e => catalogRef.current.set(e.id, e));
-        if(!localCloudViews&&performance.now()-lastPublish>500){lastPublish=performance.now();startTransition(()=>setEntries([...catalogRef.current.values()]));}
+        const now=performance.now();
+        if(!localCloudViews&&now-lastPublish>500){
+          lastPublish=now;startTransition(()=>setEntries([...catalogRef.current.values()]));
+        }else if(localCloudViews&&!preparedCatalog.current&&catalogRef.current.size>=800&&(!stage1Published||now-lastPublish>2800)){
+          stage1Published=true;lastPublish=now;
+          startTransition(()=>setEntries([...catalogRef.current.values()]));
+        }
       }, progress=>{if(!controller.signal.aborted)progressStore.publish(progress);}, controller.signal, refresh, DEFAULT_SOURCE, names=>startTransition(()=>sourceDisplay.merge(names)),retryKeys);
       if(!controller.signal.aborted){
         const nextEntries=[...catalogRef.current.values()];
@@ -709,7 +730,7 @@ export default function App() {
     const frame=requestAnimationFrame(()=>{if(announcement)void import('./Announcement').catch(()=>{});void import('./WikiUi').then(value=>{if(active)setWikiUi(value);}).catch(error=>{if(active)setWikiUiError(String(error));});});
     return()=>{active=false;cancelAnimationFrame(frame);};
   },[!!workspace]);
-  useEffect(()=>{if(!wikiUi)return;void load();return()=>loadController.current?.abort();},[!!wikiUi]);
+  useEffect(()=>{if(!workspace)return;void load();return()=>loadController.current?.abort();},[!!workspace]);
   useEffect(() => {if(startupComplete)void registerOffline(activate => setActivateUpdate(() => activate));}, [startupComplete]);
   useEffect(() => { const beforeUnload = (event: BeforeUnloadEvent) => { if (pendingSaves.current > 0 || saveFailed.current || restoredWorkspacePendingSave.current) { event.preventDefault(); event.returnValue = ''; } }; window.addEventListener('beforeunload', beforeUnload); return () => window.removeEventListener('beforeunload', beforeUnload); }, []);
   // Reveal a fully validated/evaluated read-only card independently of editing.
@@ -793,11 +814,21 @@ export default function App() {
   const facets = useMemo(() => facetsFor(kind), [kind]);
   const categoryEntries = useReadViewMemo(localCloudViews,() => {
     if (!c) return [];
-    const candidates=choiceScope?.wiki&&choiceScope.tab===kind?new Set(choiceScope.entries.map(e=>e.id)):undefined;
-    return libraryEntries.filter(e => (candidates?candidates.has(e.id):kind==='favorites'?favorites.has(e):matchesLibraryTab(e,kind)&&(kind!=='class'||e.kind==='class')) &&
-      (candidates&&activeChoice?.sourceProgression?true:wikiEditionAllows(e,c,editionFilter)));
+    if (choiceScope?.wiki && choiceScope.tab === kind) {
+      const candidates = new Set(choiceScope.entries.map(e => e.id));
+      return sortByNameId(libraryEntries.filter(e => candidates.has(e.id) && (activeChoice?.sourceProgression ? true : wikiEditionAllows(e, c, editionFilter))));
+    }
+    if (kind === 'favorites') {
+      return sortByNameId(libraryEntries.filter(e => favorites.has(e) && wikiEditionAllows(e, c, editionFilter)));
+    }
+    const bucket = libraryTabBuckets(libraryEntries, true).get(kind) || [];
+    return bucket.filter(e => wikiEditionAllows(e, c, editionFilter));
   }, [libraryEntries, c?.edition, c?.profile.optional.legacy, kind, editionFilter,choiceScope,favorites.has]);
-  const sortedCategoryEntries=useReadViewMemo(localCloudViews,()=>categoryEntries.filter(e=>matchesFacets(e,filters,facets)).sort((a,b)=>compareEntries(a,b,columns.find(col=>col.key===sort)||columns[0],descending,sourceDisplay.registry)),[categoryEntries,filters,facets,columns,sort,descending,sourceDisplay.registry]);
+  const hasActiveFacets = Object.keys(filters).some(k => (filters[k]?.include.length || 0) + (filters[k]?.exclude.length || 0) > 0);
+  const sortedCategoryEntries=useReadViewMemo(localCloudViews,()=>{
+    const base=hasActiveFacets?categoryEntries.filter(e=>matchesFacets(e,filters,facets)):categoryEntries;
+    return sortLibraryEntries(base,columns.find(col=>col.key===sort)||columns[0],descending,sourceDisplay.registry,true);
+  },[categoryEntries,hasActiveFacets,filters,facets,columns,sort,descending,sourceDisplay.registry]);
   const {matches:matchesEntrySearch,status:searchStatus}=useEntrySearch(categoryQuery,sortedCategoryEntries,sourceDisplay.registry);
   const filtered=useMemo(()=>categoryQuery.trim()?sortedCategoryEntries.filter(matchesEntrySearch):sortedCategoryEntries,[sortedCategoryEntries,categoryQuery,matchesEntrySearch]);
   useEffect(() => { setException(''); }, [detail?.id]);
@@ -968,14 +999,14 @@ export default function App() {
     const tagKind = ['quickref', 'variantrule', 'action', 'skill', 'sense', 'language', 'itemProperty', 'itemType', 'table', 'deity', 'facility'].includes(tag || '') ? 'rule' : ['optfeature', 'itemMastery', 'reward', 'charoption', 'psionic'].includes(tag || '') ? 'feature' : ['status', 'disease'].includes(tag || '') ? 'condition' : tag==='creature'?'monster':tag;
     if (found) inspect(found); else { setQuery(name); if (tagKind && Object.hasOwn(KIND_LABELS, tagKind)) setKind(tagKind as Kind); setDetail(undefined); setNotice(`已搜索「${name}」。若未收录，可开启其他来源或在中文站查阅。`); }
   }
-  function browse(kind: Kind | 'size',parent?:Entry) { exitSheetFullscreen(); setFillPulse(n=>n+1);setKind(kind); if (kind === 'subclass') { const owner = parent||c?.selections.find(s => s.entry.kind === 'class')?.entry; if (owner) {library.navigate(allEntries.find(e => e.id === owner.id) || owner,'subclasses');library.patch({subclassesOpen:true});} } setTab('wiki'); }
+  function browse(kind: Kind | 'size',parent?:Entry) { exitSheetFullscreen(); setTab('wiki'); startTransition(()=>{setFillPulse(n=>n+1);setKind(kind); if (kind === 'subclass') { const owner = parent||c?.selections.find(s => s.entry.kind === 'class')?.entry; if (owner) {library.navigate(entryIdIndex(allEntries).get(owner.id) || owner,'subclasses');library.patch({subclassesOpen:true});} }}); }
   const sheetEdit=useOwnerAction(c?.id,edit);
   const sheetInspect=useOwnerReadAction(c?.id,inspect),sheetBrowse=useOwnerReadAction(c?.id,browse),sheetLink=useOwnerReadAction(c?.id,link);
   function add(entry: Entry, pin = false, section?: Selection['section']) {
     if (!c) return;
     if(pin){edit(draft=>pinEntry(draft,entry));return;}
     if (entry.raw._category === 'size') { edit(draft => { draft.size = entry.raw.size; }); return; }
-    const learningDrop=optionalFeatureLearningDrop(c,entry,allEntries);
+    const learningDrop=entry.kind==='feature'?optionalFeatureLearningDrop(c,entry,allEntries):undefined;
     if(learningDrop){
       const choice=learningDrop.choice;
       openChoice(choice.id);
@@ -1244,7 +1275,7 @@ export default function App() {
         </div>
         {editingLoadError&&<aside className="editing-load-error" role="alert"><p>编辑功能加载失败。检查网络后可重新加载，角色资料已保留。</p><div><button disabled={editingReloadPending} onClick={()=>void reloadSavedWorkspace()}>保存后重新加载编辑功能</button><button onClick={()=>download(`${fileName(c.name)}-角色备份.json`,exportCharacter(c))}>导出角色备份</button><details><summary>错误详情</summary><pre>{editingLoadError}</pre></details></div></aside>}
         {inWorkbench&&<WorkbenchPermissionNotice/>}{showClassReview&&<aside className="class-compatibility-banner" role="status"><p>当前角色的职业尚未关联资料库，或与当前 {c.edition} 职业规则不同。可以核对并同步；其他自定义内容不会触发此提醒。</p><button onClick={()=>setModal('classSync')}>核对并同步旧卡</button></aside>}
-        <RetainedCardSheet enabled={localCloudViews} identity={c.id} scope={workspaceReadOnly} access={cloudAccess} members={workspace.characters} urgentVersion={[storedCharacter,sheetPage,editing,readOnly,cardLocked,language,paletteOpen,exportView,storedCharacter?.edition,editing?automationRuntime:undefined,activeChoice,choiceRoute]} version={[c,d,allEntries,sheetPage,editing,readOnly,cardLocked,language,paletteOpen,exportView,storedCharacter?.edition,editing?automationRuntime:undefined]}><SheetEditContext.Provider value={editing&&!readOnly&&!cardLocked&&(!inWorkbench||wb.online&&!!wb.target?.write)}><ValueTraceProvider c={c} d={d} enabled={editing&&!readOnly&&!cardLocked&&(!inWorkbench||!!wb.target?.write)}>{cloudAccess[c.id]&&<aside className="class-compatibility-banner card-permission-banner" role="status"><p>{cloudAccess[c.id]}</p></aside>}<PaperFrame effectsEnabled={!exportView?.hideConditions} character={c} page={sheetPage} changePage={page => startTransition(()=>{setSheetPage(page);setTab('sheet');})}>
+        <RetainedCardSheet enabled={localCloudViews} identity={c.id} scope={workspaceReadOnly} access={cloudAccess} members={workspace.characters} urgentVersion={[storedCharacter,sheetPage,editing,readOnly,cardLocked,language,paletteOpen,exportView,storedCharacter?.edition,editing?automationRuntime:undefined,activeChoice,choiceRoute]} version={[c,d,allEntries,sheetPage,editing,readOnly,cardLocked,language,paletteOpen,exportView,storedCharacter?.edition,editing?automationRuntime:undefined]}><SheetEditContext.Provider value={editing&&!readOnly&&!cardLocked&&(!inWorkbench||wb.online&&!!wb.target?.write)}><ValueTraceProvider c={c} d={d} enabled={editing&&!readOnly&&!cardLocked&&(!inWorkbench||!!wb.target?.write)}>{cloudAccess[c.id]&&<aside className="class-compatibility-banner card-permission-banner" role="status"><p>{cloudAccess[c.id]}</p></aside>}<PaperFrame effectsEnabled={!exportView?.hideConditions} character={c} page={sheetPage} changePage={page => {setSheetPage(page);setTab('sheet');}}>
           <div className="paper-heading"><span>DUNGEONS &amp; DRAGONS</span><span className="paper-heading-right">{storedCharacter?.edition||c.edition}{storedCharacter?.edition!==c.edition&&` · ${t('room')} ${c.edition}`}{inWorkbench&&<LocateButton/>}<PaletteButton className="card-palette-toggle" label="角色卡调色盘" controls="character-palette-drawer" title="调整当前角色卡配色" open={paletteOpen==='card'} toggle={()=>setPaletteOpen(value=>value==='card'?undefined:'card')}/>{qqRoom?<RoomCardControl flush={async()=>{await queue.current;if(saveFailed.current&&!await hasRoomDraft())throw Error('本机草稿尚未保存，请先导出备份。');}}/>:inWorkbench&&(wb.target?.cloudRoom||wb.qqAccount?.id)?<CloudRoomControl upload={async()=>{const key=wb.target?.key,account=wb.qqAccount?.id;let saved;do{saved=queue.current;await saved;}while(saved!==queue.current);if(key)await flushWorkbenchSaves(key);if(saveFailed.current||pendingSaves.current>0)throw Error('保存尚未成功，请先核对角色卡。');const latest=getWorkbench(),workspace=workspaceRef.current,native=workspace?.characters.find(row=>row.id===workspace.activeId);if(latest.target?.key!==key||latest.qqAccount?.id!==account||!native||!latest.target?.write||native.id!==c.id)throw Error('当前角色卡或编辑权限已改变，请重新打开云端设置。');return workbenchRequest('cloudUpload',{key,itemId:wb.target?.targetId||wb.target?.itemId,native,accountId:account});}}/>:standalone?<CloudCardControl id={c.id} name={c.name} locked={!!c.locked} lock={toggleCardLock} exportLocal={()=>download(`${fileName(c.name)}-本地冲突备份.json`,exportCharacter(c))}/>:<button className="card-lock" aria-label={c.locked?'解锁角色卡':'上锁角色卡'} aria-pressed={!!c.locked} disabled={!!qqRoom||inWorkbench&&(!wb.online||!wb.target?.write)} title={qqRoom?'房间卡的锁定由卡主在枭熊插件的 QQ 卡库中管理':undefined} onClick={()=>{if(inWorkbench)void workbenchRequest('lock',{locked:!c.locked}).catch(e=>setNotice(String(e)));else toggleCardLock();}}>{c.locked?<LockClosedIcon size={18}/>:<LockOpenIcon size={18}/>}</button>}</span></div>
           <RetainedSheetPages characterId={c.id} activePage={sheetPage} exporting={!!exportView} version={[c,d,allEntries,editing,readOnly,cardLocked,language,exportView,inWorkbench,wb.target?.cardId,wb.target?.cloudRoom]} renderPage={(page,dropPage)=><Suspense fallback={<PanelLoading label="正在读取角色卡…" sheet/>}>{page === '主要' ? <Overview readOnly={readOnly||cardLocked} catalog={allEntries} statusRibbon={<div className="edition-divider"><span/><strong>{t('cardTitle')}{classEditionSuffix(c)}</strong><FeaturePanel inline grouped={false} label="状态" catalog={allEntries} kinds={['condition']} c={c} rows={c.selections.filter(s => s.entry.kind === 'condition')} edit={sheetEdit} browse={() => sheetBrowse('condition')} onLink={sheetLink} receive={entry => add(entry)}/><span/></div>} addEntry={(entry, section) => add(entry, false, section)} onLink={sheetLink} c={c} d={d} edit={sheetEdit} browse={sheetBrowse} inspect={sheetInspect} renderSelection={renderSelection} openResources={() => {setEditingResource('');setModal('resources');}} openQuickbar={()=>setModal('quickbar')} openHp={()=>setModal('hp')} pinDrop={entry => add(entry, true)}/> : <ToolBoundary key={page} label={page} close={()=>{dropPage();setSheetPage('主要');}}><div className="sheet-details">
           <div className="edition-divider"><span/><strong>{t('cardTitle')}{classEditionSuffix(c)}</strong><FeaturePanel inline grouped={false} label="状态" catalog={allEntries} kinds={['condition']} c={c} rows={c.selections.filter(s => s.entry.kind === 'condition')} edit={sheetEdit} browse={() => sheetBrowse('condition')} onLink={sheetLink} receive={entry => add(entry)}/><span/></div>

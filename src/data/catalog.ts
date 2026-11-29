@@ -126,12 +126,15 @@ async function loadCatalogSources(onBatch: (entries: Entry[]) => void, onProgres
   if(paused())return;
   for(const file of ['spells-phb.json','spells-xphb.json']){const path=`data/spells/${file}`;if(!paths.includes(path))paths.push(path);}
   progress.total=paths.length+4;
-  // Core rulebooks first; remaining books arrive incrementally.
-  paths.sort((a, b) => Number(!/(phb|wizard|fighter|races|backgrounds|feats)/.test(a)) - Number(!/(phb|wizard|fighter|races|backgrounds|feats)/.test(b)));
+  // Core player creation & sheet rulebooks first, then player expansions, then bestiary.
+  const pathTier = (p: string) =>
+    /^(data\/(books|races|backgrounds|feats|items-base|items|conditionsdiseases|skills|languages|actions|senses|variantrules|optionalfeatures)\.json|data\/class\/class-[\w-]+\.json|data\/spells\/spells-(x?phb|tce|xge)\.json)$/i.test(p) ? 0 :
+    p.startsWith('data/bestiary/') ? 2 : 1;
+  paths.sort((a, b) => pathTier(a) - pathTier(b));
   const monsters: Raw[]=[],monsterRevisions:string[]=[];let monsterTemplates:Raw[]=[],legendaryGroups:Raw[]=[];
   const equipment: Raw = {}; const equipmentRevisions: string[] = [];
   let cursor = 0;
-  await Promise.all(Array.from({ length: 4 }, async () => {
+  await Promise.all(Array.from({ length: 8 }, async () => {
     while (cursor < paths.length && !signal.aborted && !transport.paused) {
       const path = paths[cursor++];
       try {
@@ -168,7 +171,7 @@ async function loadCatalogSources(onBatch: (entries: Entry[]) => void, onProgres
     catch(error){if(signal.aborted)return;failed('_generated/index-sources.json','三方资料索引',error,DEFAULT_HOMEBREW);}
     progress.done++;
     progress.total+=brewFiles.length;let brewCursor=0;
-    await Promise.all(Array.from({length:3},async()=>{while(brewCursor<brewFiles.length&&!signal.aborted&&!transport.paused){
+    await Promise.all(Array.from({length:8},async()=>{while(brewCursor<brewFiles.length&&!signal.aborted&&!transport.paused){
       const path=brewFiles[brewCursor++];
       try{
         const encodedPath=path.split('/').map(encodeURIComponent).join('/');

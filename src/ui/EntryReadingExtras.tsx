@@ -1,5 +1,6 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import {classMatches,type Entry,type Raw} from '../core/model';
+import {entryKindIndex} from '../core/entryNameIndex';
 import {resolveEntryReference} from '../core/entryReferences';
 import {DEFAULT_SOURCE} from '../data/catalogSource';
 import {entryFluff,readingImage} from '../data/wikiReading';
@@ -17,7 +18,7 @@ export function ReadingImages({images}:{images:Raw[]}){
 }
 export function EntryReadingExtras({entry,entries=[],inspect,onLink}:{entry:Entry;entries?:Entry[];inspect?:(entry:Entry)=>void;onLink:(reference:string,kind?:string)=>void}){
  const [tab,setTab]=useState<'rules'|'intro'|'images'>('rules'),[fluff,setFluff]=useState<Raw>(),[error,setError]=useState(''),[loading,setLoading]=useState(false),[retry,setRetry]=useState(0);
- const parentEnglish=entry.kind==='subclass'?entries.find(value=>value.kind==='class'&&classMatches(entry,value))?.english:undefined;
+ const parentEnglish=useMemo(()=>entry.kind==='subclass'?(entryKindIndex(entries).get('class')||[]).find(value=>classMatches(entry,value))?.english:undefined,[entry,entries]);
  useEffect(()=>{setTab('rules');setFluff(undefined);setError('');},[entry.id]);
  useEffect(()=>{
   if(tab==='rules')return;

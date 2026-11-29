@@ -1,6 +1,7 @@
 import {reviewedAlertStateValid} from './reviewedAlert';
 import {reviewedSkilledIdentity,reviewedLinguistIdentity,reviewedObservantIdentity,reviewedAlertIdentity} from './reviewedFeatIdentity';
 import {SKILLS,skillKey,selectionAllowed,selectionEffectsAllowed,uid,type Character,type Entry,type Selection} from '../model';
+import {entryIdIndex,entryKindIndex,entryNameIndex} from '../entryNameIndex';
 import {inventoryState} from '../characterDetails';
 import {resolveEntryReference} from '../entryReferences';
 import {selectionLevel} from '../featureOwnership';
@@ -31,13 +32,20 @@ export function selectionActive(c:Character,row:Selection):boolean{
  return false;
 }
 function concept(owner:Entry,value:string,label:string,entries:unknown[]):Entry{return {...owner,id:`${owner.id}#choice:${value}`,kind:'rule',name:label,english:label,entries,raw:{_choiceConcept:true},effects:undefined,choices:undefined};}
-function resolve(c:Character,owner:Entry,ref:string,kind:string,catalog:Entry[]){
+function resolveInKnown(owner:Entry,ref:string,kind:string,selectedEntries:Entry[],catalog:Entry[]){
  const source=ref.includes('|')?ref:`${ref}|${owner.source}`;
- return resolveEntryReference(source,catalog,kind as any)||resolveEntryReference(ref,catalog,kind as any);
+ return resolveEntryReference(source,selectedEntries,kind as any)||resolveEntryReference(source,catalog,kind as any)||resolveEntryReference(ref,selectedEntries,kind as any)||resolveEntryReference(ref,catalog,kind as any);
 }
 export function sheetChoices(c:Character,catalog:Entry[]=[]):SheetChoice[]{
  if(!automationEnabled(c))return [];
- const out:SheetChoice[]=[],known=[...c.selections.map(s=>s.entry),...catalog];
+ const out:SheetChoice[]=[],selectedEntries=c.selections.map(s=>s.entry);
+ const selectedById=new Map<string,Entry>();for(const e of selectedEntries)if(!selectedById.has(e.id))selectedById.set(e.id,e);
+ const catalogById=entryIdIndex(catalog),byKind=entryKindIndex(catalog),byName=entryNameIndex(catalog);
+ const findById=(id:string)=>selectedById.get(id)||catalogById.get(id);
+ let rulePool:Entry[]|undefined,itemPool:Entry[]|undefined,featPool:Entry[]|undefined;
+ const getRulePool=()=>rulePool??=[...selectedEntries.filter(e=>e.kind==='rule'),...(byKind.get('rule')||[])];
+ const getItemPool=()=>itemPool??=[...selectedEntries.filter(e=>e.kind==='item'),...(byKind.get('item')||[])];
+ const getFeatPool=()=>featPool??=[...selectedEntries.filter(e=>e.kind==='feat'),...(byKind.get('feat')||[])];
  for(const row of c.selections){
   if(reviewedSkilledIdentity(row.entry)||reviewedLinguistIdentity(row.entry)||reviewedObservantIdentity(row.entry)||reviewedAlertIdentity(row.entry))continue;
   const raw=row.entry.raw,restricted=!selectionActive(c,row);
@@ -65,10 +73,13 @@ export function sheetChoices(c:Character,catalog:Entry[]=[]):SheetChoice[]{
     const choose=block?.choose,count=choose?.count??block?.any;if(!count)return;
     // Publisher tools use typed items, not a `tool` boolean. Only explicit
     // tool categories qualify; vehicles, armor and unknown types stay out.
-    const values=choose?.from??(field==='skills'?Object.keys(SKILLS):[...new Set(known.filter(e=>field==='languages'?e.raw._category==='language':e.kind==='item'&&(e.raw.tool||['AT','T','INS','GS'].includes(String(e.raw.type||'').split('|')[0]))).map(e=>e.id))]);
+    const values=choose?.from??(field==='skills'?Object.keys(SKILLS):[...new Set((field==='languages'?getRulePool().filter(e=>e.raw._category==='language'):getItemPool().filter(e=>e.raw.tool||['AT','T','INS','GS'].includes(String(e.raw.type||'').split('|')[0]))).map(e=>e.id))]);
+    const phbSource=c.edition==='2024'?'XPHB':'PHB';
+    const skillRules=field==='skills'?getRulePool().filter(e=>e.raw._category==='skill'&&e.source===phbSource):undefined;
     const options=(values||[]).map((v:string)=>{
-     const value=field==='skills'?skillKey(v):v,label=SKILLS[value]?.name||known.find(e=>e.id===v)?.name||v;
-     const found=field==='skills'?known.find(e=>e.kind==='rule'&&e.raw._category==='skill'&&e.source===(c.edition==='2024'?'XPHB':'PHB')&&[e.name,e.english,e.raw.ENG_name].some(n=>typeof n==='string'&&skillKey(n)===value)):known.find(e=>e.id===v)||known.find(e=>e.source===row.entry.source&&[e.name,e.english].some(n=>n.toLowerCase()===label.toLowerCase()));
+     const value=field==='skills'?skillKey(v):v,label=SKILLS[value]?.name||findById(v)?.name||v;
+     const lowerLabel=label.toLowerCase();
+     const found=field==='skills'?skillRules!.find(e=>[e.name,e.english,e.raw.ENG_name].some(n=>typeof n==='string'&&skillKey(n)===value)):findById(v)||selectedEntries.find(e=>e.source===row.entry.source&&[e.name,e.english].some(n=>n.toLowerCase()===lowerLabel))||(byName.get(lowerLabel)||[]).find(e=>e.source===row.entry.source);
      return {value,label,entry:found||concept(row.entry,value,label,[`${label}熟练：相关检定加入熟练加值；专精及其他修正另行计算。`]),unavailable:field==='tools'&&found&&!selectionAllowed(c,found)?'此选项来源或版本当前不可用，已有记录保留。':undefined};
     });
     push(`${channel}:${index}`,`${row.entry.kind==='class'?'起始':''}${label}`,count,options,channel);
@@ -81,7 +92,7 @@ export function sheetChoices(c:Character,catalog:Entry[]=[]):SheetChoice[]{
   }
   const contentOption=(node:any,index:number,path:string):ChoiceOption=>{
    const ref=node?.classFeature||node?.subclassFeature||node?.optionalfeature;
-   const found=typeof ref==='string'?resolve(c,row.entry,ref,'feature',known):undefined;
+   const found=typeof ref==='string'?resolveInKnown(row.entry,ref,'feature',selectedEntries,catalog):undefined;
    const entry=found||(typeof node==='object'&&node?.name?{...row.entry,id:`${row.entry.id}#${path}:${index}`,kind:'feature' as const,name:node.name,english:node.ENG_name||node.name,entries:node.entries||[node.entry].filter(Boolean),raw:{...node,_category:'inlineChoice'},effects:node.effects,choices:undefined}:undefined);
    const label=entry?.name||String(ref||node?.name||node);
    return {value:entry?.id||`${path}:${index}`,label,entry:entry||concept(row.entry,`${path}:${index}`,label,[`引用尚未加载：${ref||label}`]),grant:entry,unavailable:entry?(selectionAllowed(c,entry)?undefined:'此选项来源尚未启用。'):'引用资料尚未加载，不能确认此项。'};
@@ -102,17 +113,17 @@ export function sheetChoices(c:Character,catalog:Entry[]=[]):SheetChoice[]{
    const id=`${row.id}:filter:${index}`;
    const others={...c,selections:c.selections.filter(s=>s.requirementId!==id)};
    const candidates=new Map<string,Entry>();
-   for(const e of known)if(!candidates.has(e.id)&&e.kind==='feat'&&typeof e.raw.category==='string'&&e.raw.category.trim().toLowerCase()===category&&(e.edition==='both'||e.edition===c.edition))candidates.set(e.id,e);
+   for(const e of getFeatPool())if(!candidates.has(e.id)&&typeof e.raw.category==='string'&&e.raw.category.trim().toLowerCase()===category&&(e.edition==='both'||e.edition===c.edition))candidates.set(e.id,e);
    const options=[...candidates.values()].map(e=>({value:e.id,label:e.name,entry:e,grant:e,unavailable:candidateReason(others,e)}));
    push(`filter:${index}`,row.entry.name,1,options,'content');
    out.at(-1)!.catalogKind='feat';
   }
   for(const choice of row.entry.choices||[]){
-   const options=(choice.options||choice.refs||[]).map(value=>{const entry=known.find(e=>e.id===value)||resolve(c,row.entry,value,choice.kind||'feature',known),label=choice.optionLabels?.[value]||entry?.name||SKILLS[skillKey(value)]?.name||value;return {value,label,entry:entry||concept(row.entry,value,label,[choice.label]),grant:choice.kind?entry:undefined};});
+   const options=(choice.options||choice.refs||[]).map(value=>{const entry=findById(value)||resolveInKnown(row.entry,value,choice.kind||'feature',selectedEntries,catalog),label=choice.optionLabels?.[value]||entry?.name||SKILLS[skillKey(value)]?.name||value;return {value,label,entry:entry||concept(row.entry,value,label,[choice.label]),grant:choice.kind?entry:undefined};});
    push(`custom:${choice.id}`,choice.label,choice.count,options,!choice.kind&&options.length>0&&options.every(o=>!!SKILLS[skillKey(o.value)])?'skills':'content');
   }
  }
- const sourceChoices=sourceClassChoices(c,known),duplicates=new Set(sourceChoices.flatMap(choice=>choice.duplicateChoiceIds||[]));
+ const sourceChoices=sourceClassChoices(c,catalog,selectedEntries),duplicates=new Set(sourceChoices.flatMap(choice=>choice.duplicateChoiceIds||[]));
  for(const choice of sourceChoices)if(choice.sourceProgression&&Object.values(c.classChoiceArchive||{}).some(archive=>archive.choiceId===choice.id&&choice.selected.includes(archive.selections[0].entry.id)&&!c.selections.some(row=>row.requirementId===choice.id&&row.entry.id===archive.selections[0].entry.id))){
   choice.complete=false;choice.hint='原授予与子项记录已保留，关联恢复前不会生效；来源特性停用时请先恢复原来源。';
  }
