@@ -65,3 +65,79 @@ test('foreground invalidation keeps editing disabled after an old GET until a ne
   stage='normal';releaseNew!();await expect(edit).toBeEnabled();events.push({stage:'new GET verifies editor',at:Date.now()});const result=JSON.stringify({events,syntheticHTTP:true,realQQ:false,realRoom:false},null,2);writeFileSync('evidence/foreground-authorization-events.json',result+'\n');await test.info().attach('foreground-authorization-events',{body:result,contentType:'application/json'});
  }finally{releaseOld?.();releaseNew?.();await page.unrouteAll({behavior:'ignoreErrors'});}
 });
+
+test('library draft deduplicates local card, exposes offline dirty state, reconciles 503 retry, and resolves 409 conflict with backup',async({page,context,request})=>{
+ const f=JSON.parse(readFileSync('evidence/cloud-fixture.json','utf8')),headers={Origin:base,Cookie:'dnd_cloud='+f.ownerSession.token,'X-CSRF-Token':f.ownerSession.csrf};
+ await context.addCookies([{name:'dnd_cloud',value:f.ownerSession.token,url:base+'/api/',httpOnly:true,sameSite:'Strict'}]);
+ const localCardId=crypto.randomUUID();
+ const created=await request.post('/api/cards',{headers,data:{character:{...f.card.character,id:localCardId,name:'同步闭环验收卡',runtime:{...f.card.character.runtime,hp:12}},confirmUpload:true}});
+ expect(created.status()).toBe(201);const card=await created.json();
+
+ await mockSource(page);
+ // Intentionally do NOT call suppressAnnouncement: ?cloudDraft= must not ambush the user with Announcement!
+ await page.goto('/');
+ await page.evaluate(async({character,accountId,cloudId,revision})=>{
+  const db=await new Promise<IDBDatabase>(resolve=>{const r=indexedDB.open('dnd-card-standalone',1);r.onupgradeneeded=()=>{r.result.createObjectStore('documents');r.result.createObjectStore('cache');};r.onsuccess=()=>resolve(r.result);});
+  const tx=db.transaction('documents','readwrite');
+  tx.objectStore('documents').put({schemaVersion:1,characters:[character],activeId:character.id,packs:[]},'workspace');
+  tx.objectStore('documents').put({accountId,cloudId,revision},'cloud-binding:'+character.id);
+  await new Promise<void>(resolve=>{tx.oncomplete=()=>resolve();});db.close();
+ },{character:card.character,accountId:f.owner.id,cloudId:card.id,revision:card.revision});
+
+ // 1. Opening via /library/ -> 编辑本机草稿 reuses the existing local card instead of creating a duplicate
+ await page.goto('/library/');
+ await page.getByRole('searchbox',{name:'搜索角色卡'}).fill(card.id);
+ await page.getByRole('button',{name:'编辑本机草稿',exact:true}).first().click();
+ await expect(page).toHaveURL(/\/card\/\?intro=0&cloudDraft=/);
+ await expect(page.getByRole('dialog',{name:/欢迎|公告/})).toHaveCount(0);
+ await expect(page.getByRole('textbox',{name:'角色姓名',exact:true})).toHaveValue('同步闭环验收卡');
+ const cardCount=await page.evaluate(async()=>{const db=await new Promise<IDBDatabase>(resolve=>{const r=indexedDB.open('dnd-card-standalone',1);r.onsuccess=()=>resolve(r.result);});const tx=db.transaction('documents','readonly'),w=await new Promise<any>(resolve=>{const r=tx.objectStore('documents').get('workspace');r.onsuccess=()=>resolve(r.result);});db.close();return w.characters.length;});
+ expect(cardCount).toBe(1);
+
+ const editSwitch=page.getByRole('switch',{name:'编辑模式',exact:true});
+ await expect(editSwitch).toBeEnabled({timeout:20000});
+ if(await editSwitch.getAttribute('aria-checked')!=='true')await editSwitch.click();
+
+ // 2. Offline edit transitions cloud badge to dirty (never lying saved), then syncs automatically on reconnect
+ await expect(page.locator('.cloud-card-control')).toHaveAttribute('data-cloud-phase','saved',{timeout:15000});
+ await context.setOffline(true);
+ const hp=page.getByRole('textbox',{name:'当前生命值',exact:true});
+ await hp.fill('9');await hp.press('Tab');
+ await expect(page.locator('.cloud-card-control')).toHaveAttribute('data-cloud-phase','dirty');
+ await context.setOffline(false);
+ await expect.poll(async()=>(await(await request.get('/api/cards/'+card.id,{headers})).json()).character.runtime.hp,{timeout:20000}).toBe(9);
+ await expect(page.locator('.cloud-card-control')).toHaveAttribute('data-cloud-phase','saved',{timeout:15000});
+
+ // 3. Transient 503 on PUT reconciles cleanly and retries without double HP deduction
+ let failNextPut=true;
+ await page.route('**/api/cards/'+card.id,async route=>{
+  if(route.request().method()==='PUT'&&failNextPut){failNextPut=false;await route.fulfill({status:503,json:{error:'transient unavailable'}});return;}
+  await route.continue();
+ });
+ await hp.fill('7');await hp.press('Tab');
+ await expect(page.locator('.cloud-card-control')).toHaveAttribute('data-cloud-phase',/^(error|uncertain)$/,{timeout:15000});
+ await page.getByRole('button',{name:'云端卡设置',exact:true}).click();
+ await page.getByRole('dialog',{name:'云端卡设置',exact:true}).getByRole('button',{name:'核对并重试同步'}).click();
+ await expect.poll(async()=>(await(await request.get('/api/cards/'+card.id,{headers})).json()).character.runtime.hp,{timeout:20000}).toBe(7);
+ await expect(hp).toHaveValue('7');
+ await page.unroute('**/api/cards/'+card.id);
+
+ // 4. Concurrent 409 conflict offers backup-and-pull without losing local edits
+ await context.setOffline(true);
+ await page.getByRole('textbox',{name:'角色姓名',exact:true}).fill('本机离线分支修改');
+ await expect(page.locator('.cloud-card-control')).toHaveAttribute('data-cloud-phase','dirty');
+ const currentRemote=await(await request.get('/api/cards/'+card.id,{headers})).json();
+ const remoteAdvance=await request.put('/api/cards/'+card.id,{headers,data:{revision:currentRemote.revision,character:{...currentRemote.character,name:'另一端领先保存版本'},confirmUpload:true}});
+ expect(remoteAdvance.status()).toBe(200);
+ await context.setOffline(false);
+ await expect(page.locator('.cloud-card-control')).toHaveAttribute('data-cloud-phase','conflict',{timeout:20000});
+
+ await page.getByRole('button',{name:'云端卡设置',exact:true}).click();
+ const settings=page.getByRole('dialog',{name:'云端卡设置',exact:true});
+ await settings.getByRole('button',{name:'另存本机修改为副本，并采用云端新版'}).click();
+ await expect(page.getByRole('textbox',{name:'角色姓名',exact:true})).toHaveValue('另一端领先保存版本',{timeout:15000});
+ await expect(page.getByRole('tab',{name:/本机离线分支修改（冲突备份）/})).toBeVisible();
+
+ const finalRemote=await(await request.get('/api/cards/'+card.id,{headers})).json();
+ await request.delete('/api/cards/'+card.id,{headers,data:{revision:finalRemote.revision}});
+});
