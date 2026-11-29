@@ -232,7 +232,7 @@
  .sheet-viewport.screen-mode .cell-heading h3{font-size:14px}
  .sheet-viewport.screen-mode .quick-weapon{grid-template-columns:minmax(0,1fr) max-content max-content}
 }
-@container screen (max-width:373px){.screen-abilities{--ability-columns:2}}
+@container screen (max-width:430px){.screen-abilities{--ability-columns:2}}
 @container screen (max-width:359px){
  .screen-vitals{grid-template-columns:68px minmax(0,1fr) 43px;gap:3px}
  .sheet-viewport.screen-mode .life-fields input,.sheet-viewport.screen-mode .life-fields .adjusted-value strong{font-size:20px!important;width:2.5ch}

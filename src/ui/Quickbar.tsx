@@ -28,7 +28,11 @@ export function visibleQuickbarResources(c:Character){
 }
 export function QuickbarAttacks({c,d,inspect,manageQuickbar}:{c:Character;d:Derived;inspect:(entry:Entry)=>void;manageQuickbar:()=>void}){
  const editing=useContext(SheetEditContext),spell=spellValues(c,d),visibleWeapons=weaponAttacks(c,d);
- const roll=(expression:string,label:string)=>{if((inWorkbench||standalone)&&!editing)composeRoll(expression,label);};
+ const roll=(expression:string,label:string)=>{
+  if(!inWorkbench&&!standalone)return;
+  if(editing){window.dispatchEvent(new CustomEvent('workbench-error',{detail:'当前处于编辑模式，关闭编辑模式后可点击投骰。'}));return;}
+  composeRoll(expression,label);
+ };
  return <AttackPages manage={manageQuickbar}><div className="quick-weapon"><span>法术攻击</span><button disabled={!inWorkbench&&!standalone} className="rollable-stat" onClick={()=>roll(`1d20${signed(spell.attack)}`,'法术攻击')}>{signed(spell.attack)}</button><strong>DC {spell.dc}</strong></div>{visibleWeapons.map((w:any)=>{const bonus=String(w.attack_bonus??'').match(/[+-]?\s*\d+/)?.[0].replace(/\s/g,'');const damage=[w.damage,w.extra_damage].filter(Boolean).join('+').replace(/\s/g,'');return <div className="quick-weapon" key={w.key} data-quick-id={w.key} data-quick-side="attacks"><span className="quick-attack-name" >{w.entry?`${entryLabel(w.entry)}${w.modeLabel?` · ${w.modeLabel}`:''}`:w.name}</span><button className="rollable-stat" disabled={(!inWorkbench&&!standalone)||bonus===undefined} onClick={()=>roll(`1d20${signed(Number(bonus))}`,`${w.name} 命中`)}>{bonus===undefined?'—':signed(Number(bonus))}</button><button className="rollable-stat" disabled={(!inWorkbench&&!standalone)||!damage} onClick={()=>roll(damage,`${w.name} 伤害`)}>{damage||'—'} {w.damage_type||''}</button></div>;})}{quickbarEntries(c).map(s=><Reference className="quick-pin" reference={`entry:${s.entry.id}`} entry={s.entry} data-quick-id={`pin:${s.id}`} data-entry-id={s.entry.id} data-quick-side="pins"  key={s.id} onClick={()=>inspect(s.entry)}>{entryLabel(s.entry)}</Reference>)}</AttackPages>;
 }
 

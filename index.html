@@ -23,6 +23,9 @@
  function finish(){if(disposed||failed||document.documentElement.dataset.cardStartup==='complete')return;intro.hidden=true;panel.hidden=true;enableRoot();clearInterval(timer);phase('complete');var icon=document.querySelector('[data-app-icon]');if(icon)icon.href=icon.getAttribute('data-app-icon');}
  function animations(element){return element.getAnimations?element.getAnimations():[];}
  function settled(values){return Promise.all(values.map(function(animation){return animation.finished.catch(function(){});}));}
+ function skip(){if(failed||disposed||fadeDone)return;animationDone=true;fadeDone=true;intro.hidden=true;reveal();}
+ intro.addEventListener('click',skip);
+ window.addEventListener('keydown',function(event){if(!fadeDone&&event&&(event.key==='Escape'||event.key==='Enter'||event.key===' '))skip();});
  function reveal(){
   if(!animationDone||failed||disposed)return;
   var styled=Array.from(document.querySelectorAll('link[data-card-style]')).every(function(link){return link.media==='all'&&!!link.sheet;});
