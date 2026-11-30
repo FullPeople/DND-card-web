@@ -82,7 +82,7 @@ export function ResourceDashboard({c:live,d,edit,inspect,disabled:externalDisabl
     {resourcesOnly?<div className="resource-diy-quickbar"><ResourceWidgets key={canvasEpoch} c={preview} rows={resourceCanvasRows(preview)} editing enabled={!disabled} gm={gm} edit={change} manage={()=>{}} layoutEditor selectedId={selected} initialPage={viewport.page} onSelect={choose} onPage={setPage} configure={choose} onInteracting={setInteracting}/></div>:<Quickbar key={canvasEpoch} c={preview} d={d} edit={change} inspect={inspect} manage={()=>{}} manageQuickbar={()=>choose(attackId)} disabled={disabled} dashboard={{layoutEditor:true,selectedId:selected,initialPage:viewport.page,onSelect:choose,onPage:setPage,configure:choose,onInteracting:setInteracting}}/>}
    </div>
    <div className="dashboard-savebar">
-    <span role="status" className={overlap.count?'dashboard-conflict':''} title={overlap.count?'模块重叠，请移开红框后保存':message||undefined}>{overlap.count?'模块重叠，请移开红框后保存':message||(saving?'正在保存…':dirty?'未保存':'就绪')}</span>
+    <span role="status" className={overlap.count?'dashboard-conflict':''} title={overlap.count?'模块重叠，请移开红框后保存':message||undefined}>{overlap.count?'模块重叠，请移开红框后保存':message||(saving?'正在保存…':dirty?'尚未保存 · 关闭前会确认':'拖入模块，自由排版后保存')}</span>
     <button type="button" disabled={saving||!dirty&&!tone||interacting||templateDrag.dragging} onClick={discard}>放弃修改</button>
     <button type="button" className="primary" disabled={disabled||!dirty||!!overlap.count||interacting||templateDrag.dragging} onClick={()=>void save()}>保存布局</button>
    </div>

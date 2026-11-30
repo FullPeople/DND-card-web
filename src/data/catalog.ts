@@ -138,7 +138,7 @@ async function loadCatalogSources(onBatch: (entries: Entry[]) => void, onProgres
   const monsters: Raw[]=[],monsterRevisions:string[]=[];let monsterTemplates:Raw[]=[],legendaryGroups:Raw[]=[];
   const equipment: Raw = {}; const equipmentRevisions: string[] = [];
   let cursor = 0;
-  await Promise.all(Array.from({ length: 8 }, async () => {
+  await Promise.all(Array.from({ length: 4 }, async () => {
     while (cursor < paths.length && !signal.aborted && !transport.paused) {
       const path = paths[cursor++];
       try {

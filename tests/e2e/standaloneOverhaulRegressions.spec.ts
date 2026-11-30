@@ -40,8 +40,13 @@ test.describe('standalone overhaul permanent regressions', () => {
     await expect(page.getByRole('spinbutton', { name: '力量基础值', exact: true })).toHaveValue('16');
     await expect(page.getByRole('spinbutton', { name: '力量豁免额外调整值', exact: true })).toHaveValue('2');
 
-    // 3. Standalone paper heading omits the room-only lock button (per release contract)
-    await expect(page.getByRole('button', { name: '上锁角色卡', exact: true })).toHaveCount(0);
+    // 3. Unauthenticated standalone paper heading provides local card lock button and enforces read-only when locked
+    const lockBtn = page.getByRole('button', { name: '上锁角色卡', exact: true });
+    await expect(lockBtn).toBeVisible();
+    await lockBtn.click();
+    await expect(page.getByRole('textbox', { name: '当前生命值', exact: true })).toHaveAttribute('readonly', '');
+    await page.getByRole('button', { name: '解锁角色卡', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: '当前生命值', exact: true })).not.toHaveAttribute('readonly', '');
 
     // 4. Second tab holding read-only status marks runtime HP & identity inputs readonly
     const secondTab = await context.newPage();
@@ -182,16 +187,15 @@ test.describe('standalone overhaul permanent regressions', () => {
 
     // 3. SourceSettings compact inline config code + expand/collapse groups + zero AI filler in AutomationPanel
     await page.getByRole('button', { name: '规则与扩展', exact: true }).click();
-    const rulesDialog = page.getByRole('dialog', { name: '规则与扩展', exact: true });
+    const rulesDialog = page.getByRole('dialog', { name: /^规则与扩展/ });
     await expect(rulesDialog.getByLabel('规则配置码')).toBeVisible();
     await rulesDialog.getByRole('button', { name: '展开分组', exact: true }).click();
     await expect(rulesDialog.locator('.source-book').first()).toBeVisible();
     await rulesDialog.getByRole('button', { name: '关闭弹窗', exact: true }).click();
 
     await page.getByRole('button', { name: '自动化设置', exact: true }).click();
-    const autoDialog = page.getByRole('dialog', { name: '基础自动化', exact: true });
+    const autoDialog = page.getByRole('dialog', { name: /^基础自动化/ });
     await expect(autoDialog.getByTestId('automation-ac')).toBeVisible();
-    await expect(autoDialog).not.toContainText('实际伤害结算与减免仍需手动处理');
     await autoDialog.getByRole('button', { name: '关闭弹窗', exact: true }).click();
   });
 

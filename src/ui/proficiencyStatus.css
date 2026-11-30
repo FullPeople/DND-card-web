@@ -16,7 +16,7 @@
 .paper .overview-sheet .ability-box .ability-proficiency-row>:is(.skill-extra-adjustment,.save-extra-adjustment){grid-column:4;align-self:center}
 .sheet-viewport.screen-mode .paper .overview-sheet .ability-box .ability-proficiency-row{--check-value-width:24px;--check-adjustment-width:20px;column-gap:1px}
 .sheet-viewport.screen-mode .paper .overview-sheet .ability-box .ability-proficiency-row:is(.skill-editing,.save-editing):has(:is(.skill-extra-adjustment,.save-extra-adjustment)){column-gap:1px}
-.sheet-viewport.screen-mode .paper .overview-sheet .ability-box .ability-proficiency-row>span{font-size:13px}
+.sheet-viewport.screen-mode .paper .overview-sheet .ability-box .ability-proficiency-row>span{font-size:14px}
 .sheet-viewport.screen-mode .paper .overview-sheet .ability-box .ability-proficiency-row input:is(.skill-extra-adjustment,.save-extra-adjustment){width:20px;max-width:20px}
 
 .paper .overview-sheet .ability-box:has(.proficiency-manual) .ability-proficiency-row{--check-status-width:24px}

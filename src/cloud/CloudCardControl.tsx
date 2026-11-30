@@ -21,7 +21,7 @@ export function CloudCardControl({id,name,locked,lock,exportLocal}:{id:string;na
  async function act(action:()=>Promise<unknown>){const generation=epoch.current;setBusy(true);setMessage('');try{await action();}catch(error){if(generation===epoch.current&&current.current===key)setMessage(error instanceof Error?error.message:String(error));}finally{if(generation===epoch.current&&current.current===key)setBusy(false);}}
  function show(){if(!context)return;setInfo(undefined);setActor('');setCopied(false);setOpen(true);if(cloudId)void act(read);}
  useEffect(()=>{if(!context?.registerSettingsOpener)return;context.registerSettingsOpener(id,show);return()=>context.registerSettingsOpener?.(id,undefined);},[id,cloudId,context?.registerSettingsOpener]);
- if(!context||!cloudId&&!context.session?.authenticated)return null;
+ if(!context||!cloudId&&!context.session?.authenticated)return <button className="card-lock" aria-label={locked?'解锁角色卡':'上锁角色卡'} aria-pressed={locked} disabled={context?.disabled} onClick={lock}>{locked?<LockClosedIcon size={18}/>:<LockOpenIcon size={18}/>}</button>;
 // The dialog is portalled to <body>: inside the sheet pane the card palette redefines the --ui-* tokens, which would paint the dialog in paper colours.
  const failed=!!state&&['error','conflict','uncertain'].includes(state.phase),owner=info?.ownerNickname||(info?.role==='owner'?context.session?.account?.nickname:'')||'卡主';
  const subtitle=!cloudId?'仅本机保存':state?.phase==='syncing'?'正在同步到云端…':state?.phase==='dirty'?'本地已修改 · 待同步':state?.phase==='conflict'?'同步冲突 · 待处理':state?.phase==='uncertain'?'同步结果待核对':state?.phase==='error'?'云端同步失败':'已同步到云端';
