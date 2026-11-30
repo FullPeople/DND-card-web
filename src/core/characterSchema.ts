@@ -58,7 +58,7 @@ export interface Character {
   componentPalette?: Partial<Record<CardComponent,CardPalette>>;
   spellSettings?: SpellSettings;
   inventory?: {sourceEquipment?:Record<string,SourceEquipmentReceipt>;capacityAdjustment?:string;displayEquipment?:string[];displayAttunement?:string[];positions?:Record<string,number>;view:'grid'|'list';order:string[];attunementLimit:number;coins:Record<'cp'|'sp'|'ep'|'gp'|'pp',number>;grantedCoins?:Record<string,number>};
-  backgroundChoices?: Record<string,{abilities?:Partial<Record<Ability,number>>;equipment?:Record<string,string>}>;
+  backgroundChoices?: Record<string,{abilities?:Partial<Record<Ability,number>>;equipment?:Record<string,string>;applied?:boolean}>;
   selections: Selection[]; answers: Record<string, string[]>; reviewed: string[];
   classChoiceSnapshots?: Record<string,Entry>;
   sourceSpellChoiceContexts?:import('./automation/sourceSpellChoiceContext').SourceSpellChoiceContexts;

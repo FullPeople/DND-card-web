@@ -29,11 +29,20 @@ function trained(entry:Entry,declared:string[]):boolean{
   return !!base[0]&&base[0].toLowerCase()===wanted[0].toLowerCase()&&(!wanted[1]||(base[1]||'PHB').toLowerCase()===wanted[1].toLowerCase());
  });
 }
+export function isArcheryStyle(entry:Entry):boolean{
+ return ['feature','feat'].includes(entry.kind)&&['PHB','XPHB','TCE'].includes(entry.source.toUpperCase())&&(/^(?:箭术|射击)$/.test(entry.name.trim())||/^archery$/i.test(String(entry.english||entry.raw.ENG_name||'').trim()));
+}
+export function isDuelingStyle(entry:Entry):boolean{
+ return ['feature','feat'].includes(entry.kind)&&['PHB','XPHB','TCE'].includes(entry.source.toUpperCase())&&(/^(?:决斗|对决)$/.test(entry.name.trim())||/^dueling$/i.test(String(entry.english||entry.raw.ENG_name||'').trim()));
+}
 /** Derived actions only: evaluating never adds selections, spends ammunition or writes resources. */
 export function automaticWeaponAttacks(c:Character,d:Derived):{attacks:AutomaticWeaponAttack[];issues:Issue[]}{
  const attacks:AutomaticWeaponAttack[]=[],issues:Issue[]=[];if(!automationEnabled(c))return {attacks,issues};
- const active=activeSelections(c),training=trainingDeclarations(c,active,'weapons'),reviewedTraining=reviewedWeaponTrainingDeclarations(c,activeEffectSelections(c)),infusions=evaluateInfusions(c,active);
- for(const row of active.filter(s=>s.equipped&&s.quantity>0&&weaponType(s.entry))){
+ const active=activeSelections(c),effects=activeEffectSelections(c),training=trainingDeclarations(c,active,'weapons'),reviewedTraining=reviewedWeaponTrainingDeclarations(c,effects),infusions=evaluateInfusions(c,active);
+ const hasArchery=effects.some(s=>isArcheryStyle(s.entry)),hasDueling=effects.some(s=>isDuelingStyle(s.entry));
+ const equippedWeapons=active.filter(s=>s.equipped&&s.quantity>0&&weaponType(s.entry));
+ const singleOneHandedWeapon=equippedWeapons.length===1;
+ for(const row of equippedWeapons){
   const entry=row.entry,raw=entry.raw,type=weaponType(entry),properties=new Set((Array.isArray(raw.property)?raw.property:[]).map(code));
   const issue=(key:string,message:string)=>issues.push({id:`weapon-${key}:${row.id}`,selectionId:row.id,severity:'warning',message:`${entry.name}：${message}`});
   const automaticAbility=automaticWeaponAbility(entry,d),ability=row.weaponAbility??automaticAbility,mod=d.modifiers[ability],proficient=trained(entry,training)||reviewedTraining.some(ref=>reviewedWeaponTrainingMatches(entry,ref));
@@ -57,13 +66,15 @@ export function automaticWeaponAttacks(c:Character,d:Derived):{attacks:Automatic
    // retain their existing all-mode bonus.
    const appliedInfusion=infusion&&(!infusion.rangedOnly||type==='R'&&mode.id==='main'&&mode.label==='远程')?infusion:undefined;
    const infusionBonus=appliedInfusion?.bonus||0;
-   const attackBonus=mod+(proficient?d.proficiency:0)+generic+attack+infusionBonus,damageBonus=mod+generic+damage+infusionBonus;
+   const styleAttack=hasArchery&&type==='R'?2:0;
+   const styleDamage=hasDueling&&type==='M'&&mode.id!=='two-handed'&&!properties.has('2H')&&singleOneHandedWeapon?2:0;
+   const attackBonus=mod+(proficient?d.proficiency:0)+generic+attack+infusionBonus+styleAttack,damageBonus=mod+generic+damage+infusionBonus+styleDamage;
    const dice=String(mode.dice??'').replace(/\s/g,'');
    if(!/^(?:\d+d\d+|\d+)(?:[+-]\d+)?$/i.test(dice)){issue(mode.id,`${mode.label}伤害格式未支持，未生成可掷骰攻击。`);continue;}
    attacks.push({key:`auto-weapon:${row.id}:${mode.id}`,name:`${entry.name} · ${mode.label}`,modeLabel:mode.label,entry,
     attack_bonus:attackBonus,damage:dice+(damageBonus?signed(damageBonus):''),damage_type:damageTypes[raw.dmgType]||raw.dmgType||'',
     origin:{selectionId:row.id,entryId:entry.id,source:entry.source,edition:entry.edition,revision:entry.revision,path:mode.id==='two-handed'?'raw.dmg2':'raw.dmg1'},
-    trace:[`${entry.name} · ${entry.source} · ${entry.edition}`,`${ABILITY_LABELS[ability]} ${signed(mod)}${row.weaponAbility?`（手动选择，自动为${ABILITY_LABELS[automaticAbility]}）`:properties.has('F')?'（灵巧，取力量或敏捷较高者）':'（自动）'}`,`命中：属性 ${signed(mod)} + 熟练 ${proficient?d.proficiency:0} + 武器 ${generic+attack}${infusionBonus?` + 注法 ${infusionBonus}`:''} = ${signed(attackBonus)}`,`伤害：${dice} + 属性 ${mod} + 武器 ${generic+damage}${infusionBonus?` + 注法 ${infusionBonus}`:''}`,...(appliedInfusion?.trace||[])]});
+    trace:[`${entry.name} · ${entry.source} · ${entry.edition}`,`${ABILITY_LABELS[ability]} ${signed(mod)}${row.weaponAbility?`（手动选择，自动为${ABILITY_LABELS[automaticAbility]}）`:properties.has('F')?'（灵巧，取力量或敏捷较高者）':'（自动）'}`,`命中：属性 ${signed(mod)} + 熟练 ${proficient?d.proficiency:0} + 武器 ${generic+attack}${styleAttack?` + 箭术 ${styleAttack}`:''}${infusionBonus?` + 注法 ${infusionBonus}`:''} = ${signed(attackBonus)}`,`伤害：${dice} + 属性 ${mod} + 武器 ${generic+damage}${styleDamage?` + 决斗 ${styleDamage}`:''}${infusionBonus?` + 注法 ${infusionBonus}`:''}`,...(appliedInfusion?.trace||[])]});
   }
  }
  return {attacks,issues};

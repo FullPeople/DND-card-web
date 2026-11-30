@@ -19,15 +19,15 @@ function ownText(nodes:unknown,path='entries',excluded=new Set<string>()):Array<
  return ['entries','items','entry'].flatMap(key=>node[key]===undefined?[]:ownText(node[key],`${path}:${key}`,excluded));
 }
 function plain(text:string){
- return text.replace(/\{@(?:variantrule|rule) ([^|}]+)(?:\|[^}]*)?\}/g,'$1').replace(/\{@(?:b|i) ([^}]+)\}/g,'$1').replace(/\s+/g,' ').trim();
+ return text.replace(/\{@(?:variantrule|rule|item) ([^|}]+)(?:\|[^}]*)?\}/g,'$1').replace(/\{@(?:b|i) ([^}]+)\}/g,'$1').replace(/\s+/g,' ').trim();
 }
 /** Deliberately bounded rule family, selected by the whole mechanical sentence,
  * never by class/feature names. Extra conditions must remain unsupported rather
  * than granting an unconditional bonus. Chinese/English snapshots are supported. */
 function armorBonus(text:string):number|undefined{
  const value=plain(text);
- const chinese=value.match(/^(?:当你)?(?:着装|穿着|穿戴)(?:轻甲[、，,]中甲或重甲|护甲|盔甲)(?:期间|时)[，,]\s*你的\s*(?:AC|护甲等级)(?:获得|具有)\s*\+(\d+)\s*加值[。.!]?$/i);
- const english=value.match(/^While (?:you are |you're )?wearing (?:light, medium, or heavy armor|armor), you (?:gain|have) (?:a )?\+(\d+) bonus to (?:your )?(?:AC|Armor Class)[.!]?$/i);
+ const chinese=value.match(/^(?:当你)?(?:着装|穿着|穿戴)(?:轻甲[、，,]中甲或重甲|护甲|盔甲)(?:期间|时)[，,]\s*你的\s*(?:AC|护甲等级)(?:获得|具有)\s*\+\s*(\d+)\s*加值[。.!]?$/i);
+ const english=value.match(/^While (?:you are |you're )?wearing (?:light, medium, or heavy armor|armor), you (?:gain|have) (?:a )?\+\s*(\d+) bonus to (?:your )?(?:AC|Armor Class)[.!]?$/i);
  const bonus=Number((chinese||english)?.[1]);return Number.isSafeInteger(bonus)&&bonus>0&&bonus<=100?bonus:undefined;
 }
 /** Used by the existing choice-coverage warning: supported armor sentences must

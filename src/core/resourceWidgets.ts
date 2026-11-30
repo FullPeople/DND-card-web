@@ -169,7 +169,8 @@ export function normalizeModuleWidget(module:ResourceModule,input?:Partial<Resou
  const style=savedStyle??(module.slots||module.rows.length>1?'poolpips':chooseDefaultWidgetStyle(module.rows[0][1]));
  const template=RESOURCE_TEMPLATES.find(t=>t.id===style)!;
  const baseline=resourceModuleMinimum(module,style),grouped=module.slots||module.rows.length>1;
- const widget=normalizeWidget(input??{style,w:grouped?baseline.w:template.w,h:grouped?baseline.h:template.h}),min=resourceModuleMinimum(module,style,widget.contentScale);
+ const hasFormula=!grouped&&!!module.rows[0]?.[1]?.featureGrant?.formula;
+ const widget=normalizeWidget(input??{style,w:grouped?baseline.w:hasFormula?Math.max(4,template.w):template.w,h:grouped?baseline.h:template.h}),min=resourceModuleMinimum(module,style,widget.contentScale);
  return normalizeWidget({...widget,style,w:Math.max(widget.w,min.w),h:Math.max(widget.h,min.h)});
 }
 function moduleDefaults(modules:ResourceModule[],saved:Record<string,ResourceWidgetLayout>){
@@ -231,7 +232,8 @@ export function ensureResourceWidget(c:Character,id:string,rng:()=>number=Math.r
  const style=module.slots?'poolpips':chooseDefaultWidgetStyle(c.runtime.resources[id],rng),template=RESOURCE_TEMPLATES.find(t=>t.id===style)!;
  const current=freeDashboardLayout(modules.filter(m=>m.id!==module.id),layout.widgets,layout.attacks);
  const minimum=resourceModuleMinimum(module,style);
- const defaults=moduleDefaults([module],{[module.id]:normalizeWidget({style,w:module.slots?minimum.w:template.w,h:module.slots?minimum.h:template.h})});
+ const hasFormula=!module.slots&&!!c.runtime.resources[id]?.featureGrant?.formula;
+ const defaults=moduleDefaults([module],{[module.id]:normalizeWidget({style,w:module.slots?minimum.w:hasFormula?Math.max(4,template.w):template.w,h:module.slots?minimum.h:template.h})});
  const widget=place(defaults[module.id],Object.values(current.widgets));
  layout.widgets={...migrateDashboardWidgets(layout.widgets,layout.attacks),...current.widgets,[module.id]:widget};layout.attacks=current.attacks;
 }

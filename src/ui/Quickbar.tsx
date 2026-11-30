@@ -8,8 +8,9 @@ import {Reference} from './Reference';
 import {ResourceWidgets,type DashboardControls} from './ResourceWidgets';
 import {useWorkbench} from '../platform/workbench';
 import {useContext,type ReactNode} from 'react';
-import {type Character,type Derived,type Entry,signed} from '../core/model';
+import {type Character,type Derived,type Entry,selectionAllowed,signed} from '../core/model';
 import {spellValues} from '../core/characterDetails';
+import {hasSpellcastingCapability} from '../core/spellcastingRules';
 import {isHitDieResource} from '../core/resources';
 import {inWorkbench,composeRoll} from '../platform/workbench';
 import {SheetEditContext} from './SheetEdit';
@@ -27,13 +28,16 @@ export function visibleQuickbarResources(c:Character){
  return Object.entries(c.runtime.resources).filter(([id])=>!isHitDieResource(id)&&sourceSpellResourceEnabled(c,id)&&!layout.hidden.includes(`resource:${id}`)).sort((a,b)=>rank(`resource:${a[0]}`)-rank(`resource:${b[0]}`)||(a[1].order||0)-(b[1].order||0));
 }
 export function QuickbarAttacks({c,d,inspect,manageQuickbar}:{c:Character;d:Derived;inspect:(entry:Entry)=>void;manageQuickbar:()=>void}){
- const editing=useContext(SheetEditContext),spell=spellValues(c,d),visibleWeapons=weaponAttacks(c,d);
+ const spell=spellValues(c,d),visibleWeapons=weaponAttacks(c,d),canCast=hasSpellcastingCapability(c);
+ const rogue=c.selections.find(s=>s.entry.kind==='class'&&selectionAllowed(c,s.entry)&&(s.entry.name.trim()==='游荡者'||/^rogue$/i.test(String(s.entry.english||'').trim())));
+ const monk=c.selections.find(s=>s.entry.kind==='class'&&selectionAllowed(c,s.entry)&&s.level>=3&&(s.entry.name.trim()==='武僧'||/^monk$/i.test(String(s.entry.english||'').trim())));
+ const sneakDice=rogue&&rogue.level>=1?`${Math.ceil(rogue.level/2)}d6`:'';
+ const deflectExpr=monk?`1d10${signed(d.modifiers.dex+monk.level)}`:'';
  const roll=(expression:string,label:string)=>{
   if(!inWorkbench&&!standalone)return;
-  if(editing){window.dispatchEvent(new CustomEvent('workbench-error',{detail:'当前处于编辑模式，关闭编辑模式后可点击投骰。'}));return;}
   composeRoll(expression,label);
  };
- return <AttackPages manage={manageQuickbar}><div className="quick-weapon"><span>法术攻击</span><button disabled={!inWorkbench&&!standalone} className="rollable-stat" onClick={()=>roll(`1d20${signed(spell.attack)}`,'法术攻击')}>{signed(spell.attack)}</button><strong>DC {spell.dc}</strong></div>{visibleWeapons.map((w:any)=>{const bonus=String(w.attack_bonus??'').match(/[+-]?\s*\d+/)?.[0].replace(/\s/g,'');const damage=[w.damage,w.extra_damage].filter(Boolean).join('+').replace(/\s/g,'');return <div className="quick-weapon" key={w.key} data-quick-id={w.key} data-quick-side="attacks"><span className="quick-attack-name" >{w.entry?`${entryLabel(w.entry)}${w.modeLabel?` · ${w.modeLabel}`:''}`:w.name}</span><button className="rollable-stat" disabled={(!inWorkbench&&!standalone)||bonus===undefined} onClick={()=>roll(`1d20${signed(Number(bonus))}`,`${w.name} 命中`)}>{bonus===undefined?'—':signed(Number(bonus))}</button><button className="rollable-stat" disabled={(!inWorkbench&&!standalone)||!damage} onClick={()=>roll(damage,`${w.name} 伤害`)}>{damage||'—'} {w.damage_type||''}</button></div>;})}{quickbarEntries(c).map(s=><Reference className="quick-pin" reference={`entry:${s.entry.id}`} entry={s.entry} data-quick-id={`pin:${s.id}`} data-entry-id={s.entry.id} data-quick-side="pins"  key={s.id} onClick={()=>inspect(s.entry)}>{entryLabel(s.entry)}</Reference>)}</AttackPages>;
+ return <AttackPages manage={manageQuickbar}>{canCast&&<div className="quick-weapon"><span>法术攻击</span><button disabled={!inWorkbench&&!standalone} className="rollable-stat" onClick={()=>roll(`1d20${signed(spell.attack)}`,'法术攻击')}>{signed(spell.attack)}</button><strong>DC {spell.dc}</strong></div>}{sneakDice&&<div className="quick-weapon" data-quick-special="sneak-attack"><span>偷袭伤害</span><button type="button" disabled={!inWorkbench&&!standalone} className="rollable-stat" onClick={()=>roll(sneakDice,'偷袭伤害')}>{sneakDice}</button></div>}{deflectExpr&&<div className="quick-weapon" data-quick-special="deflect"><span>{c.edition==='2024'?'拨挡减伤':'拨挡飞弹'}</span><button type="button" disabled={!inWorkbench&&!standalone} className="rollable-stat" onClick={()=>roll(deflectExpr,c.edition==='2024'?'拨挡攻击减伤':'拨挡飞弹减伤')}>{deflectExpr}</button></div>}{visibleWeapons.map((w:any)=>{const bonus=String(w.attack_bonus??'').match(/[+-]?\s*\d+/)?.[0].replace(/\s/g,'');const damage=[w.damage,w.extra_damage].filter(Boolean).join('+').replace(/\s/g,'');return <div className="quick-weapon" key={w.key} data-quick-id={w.key} data-quick-side="attacks"><span className="quick-attack-name" >{w.entry?`${entryLabel(w.entry)}${w.modeLabel?` · ${w.modeLabel}`:''}`:w.name}</span><button className="rollable-stat" disabled={(!inWorkbench&&!standalone)||bonus===undefined} onClick={()=>roll(`1d20${signed(Number(bonus))}`,`${w.name} 命中`)}>{bonus===undefined?'—':signed(Number(bonus))}</button><button className="rollable-stat" disabled={(!inWorkbench&&!standalone)||!damage} onClick={()=>roll(damage,`${w.name} 伤害`)}>{damage||'—'} {w.damage_type||''}</button></div>;})}{quickbarEntries(c).map(s=><Reference className="quick-pin" reference={`entry:${s.entry.id}`} entry={s.entry} data-quick-id={`pin:${s.id}`} data-entry-id={s.entry.id} data-quick-side="pins"  key={s.id} onClick={()=>inspect(s.entry)}>{entryLabel(s.entry)}</Reference>)}</AttackPages>;
 }
 
 function AttackPages({children,manage}:{children:ReactNode;manage:()=>void}){

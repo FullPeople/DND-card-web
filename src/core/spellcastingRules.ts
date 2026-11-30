@@ -57,6 +57,18 @@ export function inferredSpellMode(c:Character):'known'|'prepared'|undefined{
  const profiles=casterProfiles(c);return profiles.length?profiles.some(p=>p.mode==='prepared')?'prepared':'known':undefined;
 }
 
+export function hasSpellcastingCapability(c:Character):boolean{
+ if(casterProfiles(c).length>0)return true;
+ if(c.selections.some(s=>s.entry.kind==='spell'))return true;
+ if(c.spellSettings?.modeOverride||c.spellSettings?.prepared?.length||c.spellSettings?.cantrips?.manual?.some(Boolean))return true;
+ return Object.keys(c.runtime.resources).some(k=>k.startsWith('spell-slot:')||k.startsWith('pact-slot:'));
+}
+
+export function shouldAutoHideOverviewSpells(c:Character):boolean{
+ const hasActiveClass=c.selections.some(s=>s.entry.kind==='class'&&selectionAllowed(c,s.entry));
+ return hasActiveClass&&!hasSpellcastingCapability(c);
+}
+
 /** Match the upstream class lookup by source and either language; never merge translated names. */
 export function spellOnClassList(entry:Entry,profile:CasterProfile):boolean{
  const raw=entry.raw,names=[profile.owner.entry.name,profile.owner.entry.english,profile.owner.entry.raw.name,profile.owner.entry.raw.ENG_name,profile.owner.entry.raw._castingSource?.name,profile.owner.entry.raw._castingSource?.english,...expandedSpellClasses(entry,profile)].map(key).filter(Boolean);

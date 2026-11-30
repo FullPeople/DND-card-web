@@ -68,6 +68,14 @@
 .armor-cell .stat-adjustment{flex-basis:23px;margin-left:0}
 .overview-health{min-height:0;display:grid;grid-template-rows:minmax(0,1fr) 31px;gap:5px}
 .life-cell .cell-content{padding:3px 5px}
+.life-cell .cell-heading:has(.hp-quick-delta){justify-content:space-between;padding-inline:5px;gap:3px}
+.life-cell .cell-heading:has(.hp-quick-delta) h3{white-space:nowrap;font-size:11px}
+.hp-quick-delta{display:inline-flex;align-items:center;gap:2px;flex:none}
+.paper .hp-quick-delta input{width:24px!important;min-width:0;height:14px;padding:0 2px!important;border:1px solid #b5b7af!important;border-radius:2px;background:#f5f5f2!important;color:#2f332b!important;font-size:9px!important;line-height:12px!important;text-align:center;font-weight:600}
+.paper .hp-quick-delta button{height:14px;padding:0 4px;border:1px solid #9ea298;border-radius:2px;background:#eaeae6;color:#2f332b;font-size:8.5px;line-height:12px;cursor:pointer;font-weight:600}
+.paper .hp-quick-delta button:first-of-type:hover{background:#efd7d2;border-color:#9e4a3b;color:#5c1d13}
+.paper .hp-quick-delta button:last-of-type:hover{background:#d5e6d7;border-color:#4b7852;color:#1d4223}
+@media print{.hp-quick-delta{display:none!important}}
 .life-fields{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;width:100%;font-size:9px;color:#777c6e}
 .life-fields label{text-align:center;min-width:0}
 .paper .life-fields input,.life-fields strong{display:block;font-size:22px!important;font-weight:700;line-height:25px;text-align:center;color:#393e32;padding:0!important}
@@ -86,6 +94,17 @@
 .edition-divider{display:flex;align-items:center;gap:15px;color:#484b43}
 .edition-divider strong{font:600 17px Georgia,serif;white-space:nowrap;letter-spacing:1px}
 .edition-divider>span{height:5px;border-block:1px solid #a0a294;flex:1;transform:skewX(-30deg)}
+.overview-ribbon-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;min-height:0;overflow:hidden}
+.overview-ribbon-row>.edition-divider{flex:1;min-width:0}
+.ability-builder-bar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:10px;line-height:1.2;padding:1px 0}
+.overview-ribbon-row .ability-builder-bar{flex:none;flex-wrap:nowrap}
+.ability-pb-badge{padding:2px 6px;border-radius:3px;background:#dfe1da;color:#3d4137;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ability-pb-badge.is-exact{background:#cfe3d1;color:#234729}
+.ability-pb-badge.is-over{background:#edd4ce;color:#6e261a}
+.paper .ability-builder-bar button{padding:2px 6px;font-size:10px;line-height:14px;border:1px solid #96998f;border-radius:3px;background:#ecece8;color:#32352e;cursor:pointer;white-space:nowrap}
+.paper .ability-builder-bar button:hover{background:#dfe5d8;border-color:#5f724c}
+.paper .ability-builder-bar button.is-active{background:#cfe3d1;border-color:#4b6e50;color:#1f3f24;font-weight:600}
+@media print{.ability-builder-bar{display:none!important}}
 .overview-body{min-height:0;display:grid;grid-template-columns:33% minmax(0,1fr);gap:10px}
 .overview-left{min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr) 132px;gap:9px}
 .physical-abilities{min-height:0;display:grid;grid-template-rows:49px minmax(92px,1.2fr) minmax(125px,1.6fr) minmax(78px,1fr) minmax(52px,.75fr);gap:8px}

@@ -89,15 +89,17 @@ export function ClassChoiceRecords({c,catalog,mode,edit}:{c:Character;catalog:En
   catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
  }
  if(!choices.length&&!preserved.length&&!preservedAsi.length&&!preservedFeats.length&&!unknownFeats&&!unknownWeaponMaster&&!preservedSkilled.length&&!unknownSkilled&&!preservedLinguist.length&&!unknownLinguist&&!preservedObservant.length&&!unknownObservant&&!preservedAlert.length&&!unknownAlert)return null;
+ const multiclass=c.selections.filter(row=>row.entry.kind==='class').length>1;
  return <div className="class-choice-records" aria-label={mode==='feat'?'职业授予专长':'职业学习记录'}>{choices.map(choice=>{
   const owner=c.selections.find(row=>row.id===choice.ownerId)!;
   const show=builtinOptionsVisible(c,owner.id,allChoices);
-  if(!show&&!choice.slots?.some(Boolean))return null;
-  return <section key={choice.id} data-class-choice={choice.id}>
-   {show?<button type="button" className={`sheet-choice-chip ${sheetChoicePending(c,choice)?'is-pending':''}`} data-choice-id={choice.id} disabled={workspace.canEdit===false} onClick={()=>workspace.open(choice.id)}>{owner.entry.name} · {owner.entry.source} · {choice.label} {choice.count?`${choice.selected.length}/${choice.count}`:'待核对'}{sheetChoiceIgnored(c,choice.id,choice)&&'（已忽略）'}</button>:<strong>{owner.entry.name} · {choice.label}</strong>}
+  const hasFilled=!!choice.slots?.some(Boolean);
+  if(!show&&!hasFilled)return null;
+  const prefix=multiclass?`${owner.entry.name} · `:'';
+  return <section key={choice.id} data-class-choice={choice.id} className={hasFilled?'choice-record-filled':'choice-record-empty'}>
+   {show?<button type="button" className={`sheet-choice-chip ${sheetChoicePending(c,choice)?'is-pending':''}`} data-choice-id={choice.id} disabled={workspace.canEdit===false} onClick={()=>workspace.open(choice.id)}>{prefix}{choice.label} {choice.count?`${choice.selected.length}/${choice.count}`:'待核对'}{sheetChoiceIgnored(c,choice.id,choice)&&'（已忽略）'}</button>:<strong>{prefix}{choice.label}</strong>}
    {choice.count===0&&choice.hint&&<small>{choice.hint}</small>}
-   {choice.support&&<small>{choice.support.reason} 当前发布验证：待核实。</small>}
-   {mode==='optional'&&<small>已学记录；受支持的灌注需另选目标并确认，已适配祈唤按下方说明授予，其他效果和物品操作仍手动处理</small>}
+   {mode==='optional'&&choice.support&&<small>{choice.support.reason}</small>}
    {!!choice.restricted&&<small>来源未启用，原记录保留</small>}
    <div>{choice.slots?.map((value,index)=>{
     if(!value)return null;const option=choice.options.find(row=>row.value===value),entry=option?.entry||c.classChoiceSnapshots?.[value];

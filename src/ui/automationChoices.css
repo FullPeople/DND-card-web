@@ -1,11 +1,14 @@
 .feature-group>h4{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .paper .feature-group>h4>button:first-child{flex:1 1 0;width:auto;min-width:80px;text-align:left}
 .feature-heading-choices{display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap;flex:0 1 auto;max-width:100%;margin-left:auto}
-.class-choice-records{display:grid;gap:6px;margin:8px 0;max-width:100%}
-.class-choice-records>section{min-width:0;padding:6px;background:var(--paper-surface,#e8e8e8);border:1px solid var(--paper-frame,#444)}
-.paper .class-choice-records .sheet-choice-chip{width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;font-size:11px}
+.class-choice-records{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0;max-width:100%;align-items:flex-start}
+.class-choice-records>section{min-width:0;padding:5px 7px;background:var(--paper-surface,#efefec);border:1px solid #b6b8b0;border-radius:4px;flex:1 1 100%}
+.class-choice-records>section.choice-record-empty{padding:0;background:transparent;border:0;flex:0 1 auto;max-width:100%}
+.paper .class-choice-records .sheet-choice-chip{width:auto;max-width:100%;display:inline-flex;align-items:center;gap:4px;text-align:left;white-space:normal;overflow-wrap:anywhere;font-size:11px;padding:3px 9px;border-radius:11px;border:1px solid var(--paper-frame,#666);background:var(--paper-surface,#e8e8e6);color:var(--paper-ink,#333)}
+.paper .class-choice-records .sheet-choice-chip.is-pending{border:1px dashed #6a6d66!important;background:#ecece9}
 .class-choice-records small{display:block;font-size:10px;color:#666}
 .class-choice-records>section>div{display:flex;flex-wrap:wrap;gap:5px;font-size:11px}
+.class-choice-records>section.choice-record-empty>div:empty{display:none}
 .paper .feature-group>h4>.feature-heading-choices>.sheet-choice-chip{position:relative;width:auto;background:var(--paper-surface,#e8e8e8);color:var(--paper-ink,#333);border:1px solid var(--paper-frame,#444);border-radius:11px;padding:3px 8px;font-size:11px;white-space:nowrap}
 .sheet-choice-chip.is-pending{position:relative;border-color:transparent!important}
 .paper .feature-group>h4>.feature-heading-choices>.sheet-choice-chip.is-pending{display:inline-flex;align-items:center;font-size:10px;line-height:14px;padding:0 2px;min-height:14px;border:0;border-radius:7px}
@@ -47,7 +50,8 @@
 .wiki-choice-notice{display:flex;gap:6px;align-items:center;background:#d6d6d6;padding:5px 8px;font-size:11px;flex-wrap:wrap}.wiki-choice-notice span{flex:1}.wiki-choice-notice button{font-size:11px;padding:2px 6px}
 @media(prefers-reduced-motion:reduce){.choice-workspace{animation:none}}
 
-.module-formula{position:absolute;bottom:2px;left:50%;transform:translateX(-50%);z-index:2;background:#eee;white-space:nowrap;border-radius:3px}
+.module-formula{position:absolute;top:2px;right:3px;left:auto;bottom:auto;transform:none;z-index:3;box-sizing:border-box;height:11px;max-width:54%;overflow:hidden;text-overflow:ellipsis;background:#f4f4f1;color:#2f3136;border:1px solid #9da0a7;font-size:8px;line-height:9px;padding:0 3px;white-space:nowrap;border-radius:2px;cursor:pointer}
+.module-formula:hover:not(:disabled){background:#fff;border-color:#4f6b58;color:#203828}
 
 .choice-workspace{animation:choice-fade .12s ease-out}
 @keyframes choice-fade{from{opacity:.65}to{opacity:1}}

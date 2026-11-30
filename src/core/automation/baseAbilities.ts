@@ -14,7 +14,21 @@ export function baseAbilityScores(c:Character,active:Selection[]){
    const racial=planRacialAbilities(c,selection);issues.push(...racial.issues);
    for(const a of ABILITIES){abilities[a]+=racial.bonuses[a]||0;if(racial.trace[a])trace[a].push(...racial.trace[a]!);}
   }
-  if(e.kind==='background'||invocationSkillScope(c,selection))continue;
+  if(e.kind==='background'){
+   const bg=c.backgroundChoices?.[selection.id];
+   if(bg?.applied&&bg.abilities){
+    for(const a of ABILITIES){
+     const rawBonus=Number(bg.abilities[a]||0);
+     if(rawBonus>0){
+      const applied=Math.max(0,Math.min(rawBonus,Math.max(0,20-abilities[a])));
+      abilities[a]+=applied;
+      trace[a].push(`背景：${origin} +${applied}${applied<rawBonus?`（上限 20，原 +${rawBonus}）`:''}`);
+     }
+    }
+   }
+   continue;
+  }
+  if(invocationSkillScope(c,selection))continue;
   for(const effect of e.effects||[])if(effect.op!=='proficiency'&&ABILITIES.includes(effect.target as Ability)){
    const a=effect.target as Ability;abilities[a]=effect.op==='set'?effect.value:abilities[a]+effect.value;trace[a].push(`${origin} ${effect.op==='set'?'=':'+'}${effect.value}`);
   }

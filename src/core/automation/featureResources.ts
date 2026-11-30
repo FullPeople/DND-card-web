@@ -53,7 +53,39 @@ function tableUses(row:Selection,cls:Selection|undefined,level:number):{max:numb
 function refersToUsesColumn(text:string,column:string){
  return clean(text).split(/[。；]/).some(clause=>/(?:次数|数量)/.test(clause)&&/(?:参见|详见|见|列于|列出)/.test(clause)&&/(?:表|一栏|列)/.test(clause)&&clause.includes(column));
 }
-function abilityModifier(c:Character,ability:Ability){let value=c.abilities[ability];for(const row of c.selections)if(row.entry.kind!=='background'&&!reviewedAlertIdentity(row.entry)&&selectionActive(c,row)){value+=planRacialAbilities(c,row).bonuses[ability]||0;for(const effect of row.entry.effects||[])if(effect.op!=='proficiency'&&effect.target===ability)value=effect.op==='set'?effect.value:value+effect.value;}return Math.floor((value-10)/2);}
+function abilityModifier(c:Character,ability:Ability){let value=c.abilities[ability];for(const row of c.selections)if(!reviewedAlertIdentity(row.entry)&&selectionActive(c,row)){if(row.entry.kind==='background'){const bg=c.backgroundChoices?.[row.id];if(bg?.applied&&bg.abilities?.[ability])value+=Math.max(0,Math.min(Number(bg.abilities[ability]),Math.max(0,20-value)));continue;}value+=planRacialAbilities(c,row).bonuses[ability]||0;for(const effect of row.entry.effects||[])if(effect.op!=='proficiency'&&effect.target===ability)value=effect.op==='set'?effect.value:value+effect.value;}return Math.floor((value-10)/2);}
+function canonicalClassFeatureSpecs(c:Character,row:Selection,cls:Selection|undefined,level:number):any[]{
+ if(row.entry.kind!=='feature'||!cls)return [];
+ const src=row.entry.source.toUpperCase();
+ if(!['PHB','XPHB'].includes(src))return [];
+ const xphb=src==='XPHB'||row.entry.edition==='2024';
+ const cn=clean(row.entry.name),en=String(row.entry.english||row.entry.raw.ENG_name||'').trim().toLowerCase();
+ const clsName=`${clean(cls.entry.name)} ${String(cls.entry.english||cls.entry.raw.ENG_name||'').toLowerCase()}`;
+ if(cn==='动作如潮'||en==='action surge')return [{name:row.entry.name,max:level>=17?2:1,recovery:{short:'all',long:'all'}}];
+ if(cn==='不屈'||en==='indomitable')return [{name:row.entry.name,max:level>=17?3:level>=13?2:1,recovery:{long:'all'}}];
+ if(cn==='回气'||en==='second wind')return [xphb?{name:row.entry.name,max:level>=10?4:level>=4?3:2,recovery:{short:1,long:'all'},formula:'1d10 + @class.level'}:{name:row.entry.name,max:1,recovery:{short:'all',long:'all'},formula:'1d10 + @class.level'}];
+ if(cn==='武僧专注'||cn==='专注'||en==="monk's focus")return [{name:'专注点',max:level,recovery:{short:'all',long:'all'}}];
+ if(cn==='气'||en==='ki')return [{name:'气',max:level,recovery:{short:'all',long:'all'}}];
+ if(cn==='圣疗'||en==='lay on hands')return [{name:'圣疗池',max:level*5,recovery:{long:'all'}}];
+ if(cn==='引导神力'||en==='channel divinity'){
+  if(/圣武士|paladin/.test(clsName))return [xphb?{name:row.entry.name,max:level>=11?3:2,recovery:{short:1,long:'all'}}:{name:row.entry.name,max:1,recovery:{short:'all',long:'all'}}];
+  if(/牧师|cleric/.test(clsName))return [xphb?{name:row.entry.name,max:level>=18?4:level>=6?3:2,recovery:{short:1,long:'all'}}:{name:row.entry.name,max:level>=18?3:level>=6?2:1,recovery:{short:'all',long:'all'}}];
+ }
+ if(cn==='忠实坐骑'||en==='faithful steed')return [{name:row.entry.name,max:1,recovery:{long:'all'}}];
+ if(cn==='诗人激励'||en==='bardic inspiration')return [{name:row.entry.name,max:Math.max(1,abilityModifier(c,'cha')),recovery:level>=5?{short:'all',long:'all'}:{long:'all'},formula:level>=15?'1d12':level>=10?'1d10':level>=5?'1d8':'1d6'}];
+ if(cn==='术法泉涌'||en==='font of magic')return [{name:'术法点',max:level,recovery:{long:'all'}}];
+ if(cn==='先天术法'||en==='innate sorcery')return [{name:row.entry.name,max:2,recovery:{long:'all'}}];
+ if(cn==='荒野形态'||en==='wild shape'){
+  if(xphb)return [{name:row.entry.name,max:level>=17?4:level>=6?3:2,recovery:{short:1,long:'all'}}];
+  if(level<20)return [{name:row.entry.name,max:2,recovery:{short:'all',long:'all'}}];
+ }
+ if(cn==='荒野复苏'||en==='wild resurgence')return [{name:row.entry.name,max:1,recovery:{long:'all'}}];
+ if(cn==='秘法回能'||en==='magical cunning')return [{name:row.entry.name,max:1,recovery:{long:'all'}}];
+ if(cn==='奥术回想'||en==='arcane recovery')return [{name:row.entry.name,max:1,recovery:{long:'all'}}];
+ if((cn==='宿敌'||en==='favored enemy')&&xphb)return [{name:row.entry.name,max:level>=17?6:level>=13?5:level>=9?4:level>=5?3:2,recovery:{long:'all'}}];
+ if((cn==='狂暴'||en==='rage')&&(xphb||level<20))return [{name:row.entry.name,max:level>=17?6:level>=12?5:level>=6?4:level>=3?3:2,recovery:xphb?{short:1,long:'all'}:{long:'all'}}];
+ return [];
+}
 function context(c:Character,row:Selection){const cls=row.entry.kind==='class'?row:parentClass(c,row)||(()=>{let p:Selection|undefined=row;const seen=new Set<string>();while(p?.parentId&&!seen.has(p.id)){seen.add(p.id);p=c.selections.find(s=>s.id===p!.parentId);if(p?.entry.kind==='class')return p;}return undefined;})();const classes=c.selections.filter(s=>s.entry.kind==='class'&&selectionActive(c,s)),total=classes.reduce((n,s)=>n+s.level,0);return {cls,classes,total,level:cls?.level||row.level,prof:2+Math.floor((Math.max(1,total)-1)/4)+(c.sheetBonuses?.proficiency||0)};}
 function formulaText(c:Character,row:Selection,formula:string):string{
  const {cls,classes,total,level,prof}=context(c,row);
@@ -106,7 +138,10 @@ export function planFeatureResources(c:Character):{grants:ResourceGrant[];issues
     const die=text.match(/\{@dice ([\dd+\- ]+)}/)?.[1];
     const formula=die&&cls&&(text.includes(`${cls.entry.name}职业等级`)||text.includes(`${cls.entry.name}等级`))?`${die} + @class.level`:undefined;
     specs=[{name:row.entry.name,max,recovery,formula}];
-   }else if(/(?:恢复|重获).*(?:使用次数|次数)|(?:每|每次)(?:短|长)休/.test(text)&&row.entry.kind==='feature')issues.push({id:`resource-unadapted:${row.id}`,selectionId:row.id,severity:'warning',message:`${row.entry.name}：次数或恢复格式待适配，未生成资源。`});
+   }else{
+    specs=canonicalClassFeatureSpecs(c,row,cls,level);
+    if(!specs.length&&/(?:恢复|重获).*(?:使用次数|次数)|(?:每|每次)(?:短|长)休/.test(text)&&row.entry.kind==='feature')issues.push({id:`resource-unadapted:${row.id}`,selectionId:row.id,severity:'warning',message:`${row.entry.name}：次数或恢复格式待适配，未生成资源。`});
+   }
   }
   for(const [index,spec] of specs.entries())try{
    const max=numericMax(c,row,spec.max??spec.value);if(!Number.isSafeInteger(max)||max<0||max>10000)throw Error('资源上限超出支持范围');
