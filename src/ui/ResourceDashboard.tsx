@@ -41,8 +41,7 @@ export function ResourceDashboard({c:live,d,edit,inspect,disabled:externalDisabl
  useEffect(()=>{if(!dirty&&!dashboardSlicesEqual(base.current,live)){base.current=structuredClone(live);pristine.current=createDashboardDraft(live);draftRef.current=pristine.current;setDraft(pristine.current);}},[live,dirty]);
  function change(update:(draft:Character)=>void){
   if(disabled)throw Error('当前角色不可编辑');
-  const prev=draftRef.current;
-  const next:Character={...prev,runtime:{...prev.runtime,resources:structuredClone(prev.runtime.resources)},quickbarLayout:prev.quickbarLayout?structuredClone(prev.quickbarLayout):undefined,quickbarActions:prev.quickbarActions?structuredClone(prev.quickbarActions):undefined,quickbarCopies:prev.quickbarCopies?structuredClone(prev.quickbarCopies):undefined,quickbar:prev.quickbar?[...prev.quickbar]:undefined};
+  const next=structuredClone(draftRef.current);
   update(next);draftRef.current=next;setDraft(next);setDirty(!dashboardSlicesEqual(next,pristine.current));setMessage('');
  }
  function choose(id:string){if(id!==selected&&(!confirmResourceDraftDiscard('resource-form')||!selected&&!confirmResourceDraftDiscard('new-module')))return false;setSelected(id);setConfig(id);return true;}

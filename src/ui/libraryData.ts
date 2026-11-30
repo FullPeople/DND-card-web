@@ -29,14 +29,16 @@ export const browseTab = (kind: Kind): LibraryTab => kind === 'subclass' || kind
 export const matchesLibraryTab=(entry:Entry,tab:LibraryTab)=>(tabOf(entry)===tab||(entry.raw._workbenchCustom||entry.raw._customPack)&&tab!=='custom'&&tabOfBase(entry)===tab)||tab==='weaponProperty'&&entry.kind==='item'&&!!trainingCategory(entry)&&(!entry.raw.rarity||entry.raw.rarity==='none')&&!entry.raw.reqAttune;
 
 type LazyTabBuckets = { get(tab: LibraryTab): Entry[] };
-const tabBucketCache = new WeakMap<readonly Entry[], LazyTabBuckets>();
+const tabBucketCache = new WeakMap<readonly Entry[], { length: number; first: Entry | undefined; last: Entry | undefined; view: LazyTabBuckets }>();
 export const sortByNameId = (entries: readonly Entry[]): Entry[] =>
   [...entries].sort((a, b) => collator.compare(a.name, b.name) || a.id.localeCompare(b.id));
 
 /** Partition entries in one unsorted O(N) pass and sort each tab's bucket lazily on first access. */
 export function libraryTabBuckets(entries: readonly Entry[], presorted = false): LazyTabBuckets {
-  const cached = tabBucketCache.get(entries);
-  if (cached) return cached;
+  if (entries.length >= 256) {
+    const cached = tabBucketCache.get(entries);
+    if (cached && cached.length === entries.length && cached.first === entries[0] && cached.last === entries[entries.length - 1]) return cached.view;
+  }
   const rawBuckets = new Map<LibraryTab, Entry[]>();
   const sortedBuckets = new Map<LibraryTab, Entry[]>();
   for (const key of Object.keys(LIBRARY_TABS) as LibraryTab[]) rawBuckets.set(key, []);
@@ -59,7 +61,7 @@ export function libraryTabBuckets(entries: readonly Entry[], presorted = false):
       return sorted;
     },
   };
-  tabBucketCache.set(entries, view);
+  if (entries.length >= 256) tabBucketCache.set(entries, { length: entries.length, first: entries[0], last: entries[entries.length - 1], view });
   return view;
 }
 export const navigationTab=(entry:Entry,from?:LibraryTab):LibraryTab=>from==='favorites'||from&&matchesLibraryTab(entry,from)?from:entry.raw._customPack&&!entry.raw._workbenchCustom?tabOf({...entry,raw:{...entry.raw,_customPack:false,_workbenchCustom:false}}):tabOf(entry);

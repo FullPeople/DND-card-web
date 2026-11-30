@@ -5,12 +5,8 @@ import {facetsFor,tabOf,type FacetSelection,type LibraryTab} from './libraryData
 
 const key=(s:unknown)=>String(s||'').trim().toLowerCase();
 const wikiEntry=(entry:Entry)=>!entry.raw._choiceConcept&&entry.raw._category!=='inlineChoice'&&!entry.raw._custom;
-const identityCache=new WeakMap<Entry,string>();
 function identity(entry:Entry):string{
- const cached=identityCache.get(entry);if(cached!==undefined)return cached;
- const value=`${entry.kind}\0${entry.source}\0${key(entry.english||entry.name)}\0${key(entry.raw.className)}\0${key(entry.raw.classSource)}\0${key(entry.raw.level)}\0${key(entry.raw._category)}`;
- identityCache.set(entry,value);
- return value;
+ return `${entry.kind}\0${entry.source}\0${key(entry.english||entry.name)}\0${key(entry.raw.className)}\0${key(entry.raw.classSource)}\0${key(entry.raw.level)}\0${key(entry.raw._category)}`;
 }
 const choiceAllows=(c:Character,choice:SheetChoice,entry:Entry)=>choice.sourceProgression?selectionEffectsAllowed(c,entry)&&(entry.edition==='both'||choice.ownerEdition==='both'||entry.edition===choice.ownerEdition):selectionAllowed(c,entry)&&(choice.channel==='tools'||editionAllows(entry,c.edition));
 

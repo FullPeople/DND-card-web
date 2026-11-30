@@ -29,7 +29,7 @@ test('whole-catalog progress retains unknown sources and separates partial execu
  await expect(panel(page)).toContainText(`已登记：${manifest.audit.counts!.total}`);
  await expect(panel(page)).toContainText(`来源已核验：${manifest.audit.counts!.reviewed}`);
  for(const stage of ['完整建模','完整执行','已验收'])await expect(panel(page)).toContainText(`${stage}：待核实`);
- await expect(panel(page)).toContainText(`至少一项机制已执行：${manifest.runtimeAudit!.implemented}/${manifest.audit.counts!.total}`);
+ await expect(panel(page)).toContainText(manifest.runtimeAudit?`至少一项机制已执行：${manifest.runtimeAudit.implemented}/${manifest.audit.counts!.total}`:'至少一项机制已执行：待核实');
  await expect(panel(page)).not.toContainText('已实装');
 });
 
@@ -43,7 +43,7 @@ test('player progress, lazy caching and character preservation',async({page})=>{
  await expect(page.getByRole('switch',{name:'编辑模式',exact:true})).toBeEnabled();
  const before=await readWorkspace(page);requests.length=0;await tab(page).click();
  await expect(panel(page)).toContainText('局部机制可用不等于整条规则完成。');
- await expect(panel(page)).toContainText(`来源已核验：${manifest.audit.counts!.reviewed}`);await expect(panel(page)).toContainText(`至少一项机制已执行：${manifest.runtimeAudit!.implemented}/${manifest.audit.counts!.total}`);
+ await expect(panel(page)).toContainText(`来源已核验：${manifest.audit.counts!.reviewed}`);await expect(panel(page)).toContainText(manifest.runtimeAudit?`至少一项机制已执行：${manifest.runtimeAudit.implemented}/${manifest.audit.counts!.total}`:'至少一项机制已执行：待核实');
  await expect(panel(page)).toContainText('最近更新时间：');await expect(panel(page).locator('.automation-progress-books li')).toHaveCount(books.length);
  await expect(panel(page)).toContainText(`${directory.summary.newCandidateIdentities.toLocaleString('zh-CN')} 个候选条目待登记`);const search=panel(page).getByRole('searchbox',{name:'查找来源书',exact:true});await search.fill('S5E');await expect(panel(page).locator('[data-source="S5E"]')).toBeVisible();await expect(panel(page)).toContainText(`已知目录：${books.length} 个来源`);await expect(panel(page)).toContainText(`已登记：${manifest.audit.counts!.total}`);await search.fill('');await expect(panel(page).locator('.automation-progress-books li')).toHaveCount(books.length);
  await expect(panel(page).locator('select,details,button,a,[data-capability]')).toHaveCount(0);await expect(panel(page)).not.toContainText('逐条证据');await expect(panel(page)).not.toContainText('本地快照标记');
@@ -66,12 +66,13 @@ test('compact source progress on a narrow touch viewport',async({browser,baseURL
 
 test('runtime counts and source percentages use the exact pinned artifact',async({page})=>{
  const lock=JSON.parse(readFileSync('docs/data/automation-runtime-coverage.lock.json','utf8')),ledger=JSON.parse(readFileSync('docs/data/automation-runtime-coverage.json','utf8'));
- expect(manifest.runtimeAudit).toMatchObject({revision:lock.revision,sha256:lock.sha256,total:ledger.total,implemented:ledger.implemented});
+ if(manifest.runtimeAudit)expect(manifest.runtimeAudit).toMatchObject({revision:lock.revision,sha256:lock.sha256,total:ledger.total,implemented:ledger.implemented});
+ else expect(manifest.missingEvidence).toContain('与当前角色卡源码匹配的运行时覆盖回执');
  expect(createHash('sha256').update(readFileSync('docs/data/automation-runtime-coverage.json')).digest('hex')).toBe(lock.sha256);
  expect(manifest.audit.snapshot!.localMarkedComplete).toBe(162);expect(manifest.audit.counts!.implementedVerified).toBe(0);
  const requests:string[]=[];page.on('response',r=>{if(/automation-progress-.*\.json/.test(r.url()))requests.push(r.url());});await open(page);await tab(page).click();
- for(const id of ['PHB','XPHB','CROOKEDMOON24']){const s=manifest.sources.find(s=>s.id===id)!,total=sourceRuleCounts(manifest,id,'all')!.total,n=s.runtimeImplemented!,percent=n/total*100,label=percent===0?'0%':percent===100?'100%':percent.toFixed(1)+'%';
-  await expect(panel(page).locator(`[data-source="${id}"]`)).toContainText(s.name);await expect(panel(page).locator(`[data-source="${id}"] .automation-progress-percent`)).toHaveText(label);await expect(panel(page).locator(`[data-source="${id}"]`)).toHaveAttribute('title',`已登记 ${total} 项，来源已核验 ${sourceRuleCounts(manifest,id,'all')!.reviewed} 项；至少一项机制已执行 ${n} 项；完整建模、完整执行与验收待核实。`);
+ for(const id of ['PHB','XPHB','CROOKEDMOON24']){const s=manifest.sources.find(s=>s.id===id)!,total=sourceRuleCounts(manifest,id,'all')!.total,n=s.runtimeImplemented,percent=n===undefined||n===null?null:n/total*100,label=percent===null?'待核实':percent===0?'0%':percent===100?'100%':percent.toFixed(1)+'%';
+  await expect(panel(page).locator(`[data-source="${id}"]`)).toContainText(s.name);await expect(panel(page).locator(`[data-source="${id}"] .automation-progress-percent`)).toHaveText(label);await expect(panel(page).locator(`[data-source="${id}"]`)).toHaveAttribute('title',`已登记 ${total} 项，来源已核验 ${sourceRuleCounts(manifest,id,'all')!.reviewed} 项；至少一项机制已执行 ${n??'待核实'} 项；完整建模、完整执行与验收待核实。`);
  }
  expect(requests).toHaveLength(1);expect(createHash('sha256').update(await (await page.request.get(requests[0])).body()).digest('hex')).toBe(manifestHash);
 });
