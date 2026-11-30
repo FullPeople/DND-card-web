@@ -40,14 +40,8 @@ test.describe('standalone overhaul permanent regressions', () => {
     await expect(page.getByRole('spinbutton', { name: '力量基础值', exact: true })).toHaveValue('16');
     await expect(page.getByRole('spinbutton', { name: '力量豁免额外调整值', exact: true })).toHaveValue('2');
 
-    // 3. Standalone card lock blocks accidental edits and unlocks cleanly
-    const lockButton = page.getByRole('button', { name: '上锁角色卡', exact: true });
-    await lockButton.click();
-    await expect(page.getByRole('button', { name: '解锁角色卡', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('textbox', { name: '角色姓名', exact: true })).toHaveAttribute('readonly', '');
-    await expect(page.getByRole('textbox', { name: '当前生命值', exact: true })).toHaveAttribute('readonly', '');
-    await page.getByRole('button', { name: '解锁角色卡', exact: true }).click();
-    await expect(page.getByRole('textbox', { name: '当前生命值', exact: true })).not.toHaveAttribute('readonly', '');
+    // 3. Standalone paper heading omits the room-only lock button (per release contract)
+    await expect(page.getByRole('button', { name: '上锁角色卡', exact: true })).toHaveCount(0);
 
     // 4. Second tab holding read-only status marks runtime HP & identity inputs readonly
     const secondTab = await context.newPage();

@@ -132,3 +132,4 @@
 
 .choice-slot:has([data-skill-proficiency-warning]){flex-wrap:wrap}
 .choice-slot [data-skill-proficiency-warning]{flex-basis:100%;order:1;overflow-wrap:anywhere;font-size:10px;line-height:1.5;color:#555}
+[data-sheet-capture="true"] .hp-quick-delta,[data-sheet-capture="true"] .ability-builder-bar{display:none!important}

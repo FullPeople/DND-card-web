@@ -23,7 +23,7 @@ type Drag = { editing:boolean; preservePage:boolean; entry?: Entry; intent:Entry
 export const DragContext = createContext<Drag | null>(null);
 export function EntryDragProvider({ character, receive, children, editing=false, preservePage=false, disabledReason }: { preservePage?:boolean; editing?:boolean; disabledReason?:string; character: Character; receive: (entry: Entry, requirement?: Requirement) => void; children: ReactNode }) {
   const {format}=useSources();
-  const [entry, setEntry] = useState<Entry>(); const [intent,setIntent]=useState<EntryDragIntent>('entry'); const [hoverTab, setHoverTab] = useState<string>();
+  const [entry, setEntry] = useState<Entry>(); const [intent,setIntent]=useState<EntryDragIntent>('entry'); const [over, setOver] = useState<string>(); const [hoverTab, setHoverTab] = useState<string>();
   const overElement = useRef<HTMLElement | null>(null);
   const setOverElement = (next: HTMLElement | null) => {
     if (overElement.current === next) return;
@@ -35,8 +35,8 @@ export function EntryDragProvider({ character, receive, children, editing=false,
   latest.current = { character, receive,editing,disabledReason };
   useLayoutEffect(() => () => cancel.current?.(), []);
   const hitCache=useRef<{hit:Element|null;item:Entry;intent:EntryDragIntent;character:Character;result:ReturnType<typeof find>}|undefined>(undefined);
-  const register = useCallback((id: string, zone: Zone) => { zones.current.set(id, zone);hitCache.current=undefined; return () => { if (overElement.current === zone.element) setOverElement(null); zones.current.delete(id);hitCache.current=undefined; }; }, []);
-  const clear = () => { setOverElement(null); setEntry(undefined); setIntent('entry'); hitCache.current=undefined; setHoverTab(undefined); };
+  const register = useCallback((id: string, zone: Zone) => { zones.current.set(id, zone);hitCache.current=undefined; return () => { if (overElement.current === zone.element) setOverElement(null); setOver(prev => prev === id ? undefined : prev); zones.current.delete(id);hitCache.current=undefined; }; }, []);
+  const clear = () => { setOverElement(null); setOver(undefined); setEntry(undefined); setIntent('entry'); hitCache.current=undefined; setHoverTab(undefined); };
   function find(hit: Element | null, item: Entry, intent:EntryDragIntent) {
     for(let node=hit?.closest<HTMLElement>('[data-drop-zone]');node;node=node.parentElement?.closest<HTMLElement>('[data-drop-zone]')){
       const id=node.dataset.dropZone,zone=id?zones.current.get(id):undefined;
@@ -51,7 +51,7 @@ export function EntryDragProvider({ character, receive, children, editing=false,
     const intent=entryDragIntent(item,{libraryTab:event.currentTarget.closest<HTMLElement>('[data-library-tab]')?.dataset.libraryTab,trainingSource:!!event.currentTarget.closest('[data-entry-drag-intent="training"],.training-row')});
     const keepPage=preservePage||intent!=='training'&&item.kind==='item'&&!!event.currentTarget.closest('.inline-reference,.training-row');
     cancel.current = pointerDrag(event, { title: item.name, subtitle: `${format(item.source)}`, start: () => {setEntry(item);setIntent(intent);window.dispatchEvent(new CustomEvent('entry-drag-start',{detail:{entry:item,intent,preservePage:keepPage}}));}, cancel: clear,
-      move: (_point, hit) => {const old=hitCache.current;const match=old&&old.hit===hit&&old.item===item&&old.intent===intent&&old.character===latest.current.character?old.result:find(hit,item,intent);hitCache.current={hit,item,intent,character:latest.current.character,result:match};setOverElement(match?.zone.element || null); const nextTab = hit?.closest<HTMLElement>('[data-sheet-tab]')?.dataset.sheetTab; setHoverTab(prev => prev === nextTab ? prev : nextTab); },
+      move: (_point, hit) => {const old=hitCache.current;const match=old&&old.hit===hit&&old.item===item&&old.intent===intent&&old.character===latest.current.character?old.result:find(hit,item,intent);hitCache.current={hit,item,intent,character:latest.current.character,result:match};setOverElement(match?.zone.element || null); const nextAuthoringOver = match?.zone.authoring ? match.id : undefined; setOver(prev => prev === nextAuthoringOver ? prev : nextAuthoringOver); const nextTab = hit?.closest<HTMLElement>('[data-sheet-tab]')?.dataset.sheetTab; setHoverTab(prev => prev === nextTab ? prev : nextTab); },
       finish: (_point, hit) => {
         const target=find(hit,item,intent),nearest=hit?.closest<HTMLElement>('[data-drop-zone]'),zone=nearest?.dataset.dropZone?zones.current.get(nearest.dataset.dropZone):undefined;
         clear();if(!target&&!zone&&!hit?.closest('.paper'))return;
@@ -73,7 +73,7 @@ export function EntryDragProvider({ character, receive, children, editing=false,
     }}));
   }, []);
   const startDrag = useCallback((event: PointerEvent, item: Entry) => start(event, item), [preservePage, format]);
-  const dragValue = useMemo(() => ({ editing, preservePage, entry, intent, character, hoverTab, register, start: startDrag }), [editing, preservePage, entry, intent, character, hoverTab, register, startDrag]);
+  const dragValue = useMemo(() => ({ editing, preservePage, entry, intent, character, over, hoverTab, register, start: startDrag }), [editing, preservePage, entry, intent, character, over, hoverTab, register, startDrag]);
   return <DragContext.Provider value={dragValue}><EntryApplicationContext.Provider value={applicationTargets}>{children}</EntryApplicationContext.Provider></DragContext.Provider>;
 }
 export function EntryDraggable({ entry, children, dragEnabled = true, onContextMenu, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { entry: Entry; dragEnabled?: boolean }) {

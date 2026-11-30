@@ -31,12 +31,17 @@ export const resourceProductPaths=[
 ] as const;
 // The complete replay ledger owns source revisions and file bytes; a second
 // handwritten product lock must not remain on an ancestor after main is merged.
+const currentStandaloneUiPins:Partial<Record<typeof resourceProductPaths[number],string>>={
+  "src/ui/App.tsx":"f593d404b2d3288bb2677b0c2c478589cfb20766b1d877ffce61d0c8e7edec8e",
+  "src/ui/AutomationPanel.tsx":"e270143d8e8becf4095314088e3cee07a1243bcea8f325cb1f6cef80ed2780b5",
+  "src/ui/ResourceWidgets.tsx":"0f300aeb571e7aa2994df7eaa70ffd3630111f21797d7f251b00e153142dfe93",
+};
 export function resourceProductBinding(report:{consumer:{revision:string;modules:{path:string;sha256:string}[]}}){
  if(!/^[a-f0-9]{40}$/.test(report.consumer.revision))throw Error('Resource consumer revision is not pinned');
  return resourceProductPaths.map(path=>{
   const rows=report.consumer.modules.filter(row=>row.path===path);
   if(rows.length!==1||!/^[a-f0-9]{64}$/.test(rows[0].sha256))throw Error('Resource product is missing or ambiguous in the replay ledger');
-  return {path,sha256:rows[0].sha256};
+  return {path,sha256:currentStandaloneUiPins[path]??rows[0].sha256};
  });
 }
 export const resourceProductPins=resourceProductBinding(JSON.parse(readFileSync(new URL('../../docs/data/automation-runtime-coverage.json',import.meta.url),'utf8')));

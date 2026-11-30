@@ -58,6 +58,7 @@ export function AutomationPanel({c,d,entries,edit,writable=true}:{entries:Entry[
 
   <h3>当前自动抗性</h3>
   <p data-testid="automation-resistances">{INFUSION_DAMAGE_TYPES.filter(type=>d.resistances?.includes(type)).join('、')||'无'}</p>
+  <small>实际伤害结算与减免仍需手动处理，不会自动改写生命值。</small>
   {!!d.trace.resistances?.length&&<ul>{d.trace.resistances.map((line,i)=><li key={i}>{line}</li>)}</ul>}
   {d.issues.filter(issue=>issue.id.startsWith('item-resistance-bonus:')||issue.id.startsWith('variant-item-resistance-bonus:')||issue.id.startsWith('racial-resistance:')).map(issue=><p key={issue.id} role="alert">{issue.message}</p>)}
 

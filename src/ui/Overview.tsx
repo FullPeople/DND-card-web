@@ -13,7 +13,7 @@ import {ScreenAbilities} from './ScreenAbilities';
 import {ProficiencyStatus} from './ProficiencyStatus';
 import {setManualSkillExpertise,setManualSkillProficiency} from '../core/manualSkills';
 import {AutoSheetName} from './AutoSheetName';
-import {useSheetRenderMode,useSheetCaptureActive} from './sheetDisplay';
+import {useSheetRenderMode} from './sheetDisplay';
 import {pointBuyStatus,standardArrayForCharacter,roll4d6Abilities,applyHpDelta} from '../core/abilityBuilder';
 
 import {TraceValue} from './ValueTrace';
@@ -62,7 +62,7 @@ const clamp = (value: string, min = 0, max = 9999) => Math.max(min, Math.min(max
 const sizes: Record<string, string> = { T: '微型', S: '小型', M: '中型', L: '大型', H: '巨型', G: '超巨型' };
 
 export function Overview({ catalog=[], statusRibbon, readOnly=false, addEntry, c, d, edit, browse, inspect, onLink, openResources, openQuickbar, openHp, pinDrop }: Props) {
-  const editing = useContext(SheetEditContext),screen=useSheetRenderMode()==='screen',capturing=useSheetCaptureActive();
+  const editing = useContext(SheetEditContext),screen=useSheetRenderMode()==='screen';
   const mechanics=useSheetMechanics(c);
   const memoViews=standalone||cloudFeaturesEnabled;
   const spells = useReadViewMemo(memoViews,()=>spellState(c,d),[mechanics,d]);
@@ -149,7 +149,7 @@ export function Overview({ catalog=[], statusRibbon, readOnly=false, addEntry, c
     }, 'hp');
     setHpDelta('');
   };
-  const hpTrailing = !readOnly && !capturing ? <span className="hp-quick-delta" onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}><input aria-label="生命值变动量" inputMode="numeric" placeholder="±" value={hpDelta} onChange={e => setHpDelta(e.target.value.replace(/[^\d+-]/g, '').slice(0, 5))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const trimmed = hpDelta.trim(); if (!trimmed) return; const n = Math.trunc(Number(trimmed) || 0); if (trimmed.startsWith('+') && n > 0) settleHp('heal', n); else if (n !== 0) settleHp('damage', Math.abs(n)); } }}/><button type="button" aria-label="结算受伤" title="受伤（优先扣临时生命值）" onClick={() => settleHp('damage')}>伤</button><button type="button" aria-label="结算治疗" title="治疗（不超过上限）" onClick={() => settleHp('heal')}>疗</button></span> : undefined;
+  const hpTrailing = !readOnly ? <span className="hp-quick-delta" onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}><input aria-label="生命值变动量" inputMode="numeric" placeholder="±" value={hpDelta} onChange={e => setHpDelta(e.target.value.replace(/[^\d+-]/g, '').slice(0, 5))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const trimmed = hpDelta.trim(); if (!trimmed) return; const n = Math.trunc(Number(trimmed) || 0); if (trimmed.startsWith('+') && n > 0) settleHp('heal', n); else if (n !== 0) settleHp('damage', Math.abs(n)); } }}/><button type="button" aria-label="结算受伤" title="受伤（优先扣临时生命值）" onClick={() => settleHp('damage')}>伤</button><button type="button" aria-label="结算治疗" title="治疗（不超过上限）" onClick={() => settleHp('heal')}>疗</button></span> : undefined;
   const health = <div className="overview-health">
         <SheetCell label="生命值" settingsIcon onHeadingClick={editing?openHp:undefined} headingActionLabel="设置生命值取值方式" trailing={hpTrailing} className="life-cell" hint={d.trace.hp.join('；')}><div className="life-fields"><label>当前<NumberInput arithmetic readOnly={readOnly} aria-label="当前生命值" type="number" value={c.runtime.hp} onChange={e => edit(runtimeValueEdit('hp',clamp(e.target.value)), 'hp')}/></label><span className="hp-slash">/</span><div className="hp-maximum"><span>上限</span><AdjustedValue c={c} value={d.maxHp} target="hp" label="生命值上限" edit={edit}/></div><label>临时<NumberInput arithmetic readOnly={readOnly} aria-label="临时生命值" type="number" value={c.runtime.tempHp} onChange={e => edit(runtimeValueEdit('tempHp',clamp(e.target.value)), 'tempHp')}/></label></div></SheetCell>
         <SheetCell label="生命骰" className="dice-cell"><HitDiceResources c={c} edit={edit} disabled={readOnly}/></SheetCell>
@@ -188,7 +188,7 @@ export function Overview({ catalog=[], statusRibbon, readOnly=false, addEntry, c
   const bgAbilities=bgSelection?c.backgroundChoices?.[bgSelection.id]?.abilities:undefined;
   const hasBgBonus=!!bgAbilities&&Object.values(bgAbilities).some(n=>Number(n)>0);
   const bgApplied=!!(bgSelection&&c.backgroundChoices?.[bgSelection.id]?.applied);
-  const abilityBuilderBar=editing&&!capturing&&!readOnly?<div className="ability-builder-bar" aria-label="属性建卡工具">
+  const abilityBuilderBar=editing&&!readOnly?<div className="ability-builder-bar" aria-label="属性建卡工具">
     <span className={`ability-pb-badge ${pb.inRange?(pb.remaining<0?'is-over':pb.remaining===0?'is-exact':''):'is-free'}`}>{pb.inRange?`购点 ${pb.remaining}/27`:'自由配点'}</span>
     <button type="button" onClick={()=>edit(draft=>{draft.abilities=standardArrayForCharacter(draft);})}>标准数组</button>
     <button type="button" onClick={()=>edit(draft=>{draft.abilities={str:8,dex:8,con:8,int:8,wis:8,cha:8};})}>购点全8</button>
