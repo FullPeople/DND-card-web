@@ -201,7 +201,7 @@ describe('Batch 1: standalone input clamping, lock coexistence, and read-only co
     }
   });
 
-  it('keeps the sheet lock button visible alongside CloudCardControl when authenticated or cloud-bound', () => {
+  it('omits the room-only lock button on standalone CloudCardControl while rendering cloud card settings', () => {
     const html = renderToStaticMarkup(
       createElement(
         CloudSaveContext.Provider,
@@ -218,7 +218,8 @@ describe('Batch 1: standalone input clamping, lock coexistence, and read-only co
         createElement(CloudCardControl, { id: 'card-1', name: '艾莉亚', locked: true, lock: () => {} }),
       ),
     );
-    expect(html).toContain('aria-label="解锁角色卡"');
+    expect(html).not.toContain('aria-label="解锁角色卡"');
+    expect(html).not.toContain('aria-label="上锁角色卡"');
     expect(html).toContain('aria-label="云端卡设置"');
   });
 });

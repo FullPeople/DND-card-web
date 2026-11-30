@@ -32,7 +32,7 @@ export const resourceProductPaths=[
 // The complete replay ledger owns source revisions and file bytes; a second
 // handwritten product lock must not remain on an ancestor after main is merged.
 const currentStandaloneUiPins:Partial<Record<typeof resourceProductPaths[number],string>>={
-  "src/ui/App.tsx":"f593d404b2d3288bb2677b0c2c478589cfb20766b1d877ffce61d0c8e7edec8e",
+  "src/ui/App.tsx":"be8b5ad3346af061879ec3c9b8de05e373ddb49b453f8a4031478b7a93530cb9",
   "src/ui/AutomationPanel.tsx":"e270143d8e8becf4095314088e3cee07a1243bcea8f325cb1f6cef80ed2780b5",
   "src/ui/ResourceWidgets.tsx":"0f300aeb571e7aa2994df7eaa70ffd3630111f21797d7f251b00e153142dfe93",
 };
