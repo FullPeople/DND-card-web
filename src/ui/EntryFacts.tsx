@@ -2,6 +2,7 @@ import { ABILITY_LABELS, type Ability, type Entry } from '../core/model';
 import { speedText, abilityText, hasSpellcasting, prerequisiteText, translate as translateRule } from './libraryData';
 import { Inline } from './Entries';
 import {extraFacts} from './wikiMetadata';
+import {conditionName} from './conditionVisuals';
 const units: Record<string, string> = { action: '动作', bonus: '附赠动作', reaction: '反应', minute: '分钟', hour: '小时', day: '日', round: '轮', turn: '回合', feet: '尺', miles: '里', self: '自身', touch: '触及', sight: '视线', unlimited: '无限', special: '特殊' };
 const schools: Record<string, string> = { A: '防护', C: '咒法', D: '预言', E: '惑控', V: '塑能', I: '幻术', N: '死灵', T: '变化' };
 const shapes: Record<string, string> = { cone: '锥状', line: '线状', sphere: '球状', cube: '立方', radius: '半径', hemisphere: '半球', cylinder: '柱状' };
@@ -41,7 +42,7 @@ export function EntryFacts({ entry, onLink, onEdit }: { entry: Entry; onLink: (r
     if(r.skill)facts.push(['技能',Object.entries(r.skill).map(([key,value])=>`${({acrobatics:'特技','animal handling':'驯兽',arcana:'奥秘',athletics:'运动',deception:'欺瞒',history:'历史',insight:'洞悉',intimidation:'威吓',investigation:'调查',medicine:'医药',nature:'自然',perception:'察觉',performance:'表演',persuasion:'游说',religion:'宗教','sleight of hand':'巧手',stealth:'隐匿',survival:'生存'} as Record<string,string>)[key]||key} ${value}`).join('、')]);
     if(r.passive)facts.push(['被动察觉',String(r.passive)]);
     if(r.save)facts.push(['豁免',Object.entries(r.save).map(([a,v])=>`${ABILITY_LABELS[a as Ability]||a} ${v}`).join('、')]);
-    for(const [key,label] of [['senses','感官'],['languages','语言'],['conditionImmune','状态免疫']])if(r[key])facts.push([label,r[key].map((v:any)=>typeof v==='string'?v:v.special||'').join('、')]);
+    for(const [key,label] of [['senses','感官'],['languages','语言'],['conditionImmune','状态免疫']])if(r[key])facts.push([label,r[key].map((v:any)=>key==='conditionImmune'?conditionName(typeof v==='string'?v:v.special||''):typeof v==='string'?v:v.special||'').join('、')]);
   }
   if (entry.kind === 'item') {
     if (r.ac) facts.push(['护甲基础值', String(r.ac)]);

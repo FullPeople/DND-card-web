@@ -4,6 +4,7 @@ import { Entries, Inline, RollLabelContext } from './Entries';
 import { SourceName } from './SourceName';
 import { speedText, translate } from './libraryData';
 import {EntryReadingExtras} from './EntryReadingExtras';
+import {conditionName} from './conditionVisuals';
 
 const signed=(n:number)=>`${n>=0?'+':''}${n}`;
 const sizes:Record<string,string>={T:'微型',S:'小型',M:'中型',L:'大型',H:'巨型',G:'超巨型'};
@@ -11,7 +12,7 @@ const alignments:Record<string,string>={L:'守序',N:'中立',C:'混乱',G:'善�
 const skills:Record<string,string>={acrobatics:'特技','animal handling':'驯兽',arcana:'奥秘',athletics:'运动',deception:'欺瞒',history:'历史',insight:'洞悉',intimidation:'威吓',investigation:'调查',medicine:'医药',nature:'自然',perception:'察觉',performance:'表演',persuasion:'游说',religion:'宗教','sleight of hand':'巧手',stealth:'隐匿',survival:'生存'};
 const xpByCR:Record<string,number>={'0':10,'1/8':25,'1/4':50,'1/2':100,...Object.fromEntries([200,450,700,1100,1800,2300,2900,3900,5000,5900,7200,8400,10000,11500,13000,15000,18000,20000,22000,25000,33000,41000,50000,62000,75000,90000,105000,120000,135000,155000].map((n,i)=>[String(i+1),n]))};
 const list=(v:any)=>Array.isArray(v)?v:v==null?[]:[v];
-const defense=(v:any,key:string):string=>Array.isArray(v)?v.map(x=>defense(x,key)).join('、'):typeof v==='string'?(key==='conditionImmune'?`{@condition ${v}}`:translate(v)):v?.special||`${v?.preNote||''}${defense(v?.[key]||[],key)}${v?.note||''}`;
+const defense=(v:any,key:string):string=>Array.isArray(v)?v.map(x=>defense(x,key)).join('、'):typeof v==='string'?(key==='conditionImmune'?`{@condition ${v}||${conditionName(v)}}`:translate(v)):v?.special||`${v?.preNote||''}${defense(v?.[key]||[],key)}${v?.note||''}`;
 function alignment(value:any):string{return list(value).map(v=>typeof v==='string'?alignments[v]||v:v.special||`${alignment(v.alignment)}${v.chance?`（${v.chance}%）`:''}`).join('');}
 export function MonsterPortrait(_props:{entry:Entry}){return null;}
 export function MonsterDocument({entry,onLink,onEdit}:{entry:Entry;onLink:(reference:string,kind?:string)=>void;onEdit?:(key:string,label:string,anchor:HTMLElement,point?:{x:number;y:number})=>void}){

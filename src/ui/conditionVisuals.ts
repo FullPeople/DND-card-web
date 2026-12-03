@@ -23,6 +23,12 @@ export const CONDITION_VISUALS = {
 } as const;
 export type ConditionVisual = keyof typeof CONDITION_VISUALS;
 
+const conditionNames = new Map<string, string>(Object.entries(CONDITION_VISUALS).map(([id, value]) => [id, value.name]));
+export function conditionName(value: unknown): string {
+  if (typeof value !== 'string') return String(value ?? '');
+  return conditionNames.get(value.trim().toLowerCase()) || value;
+}
+
 // Exact presentation aliases, including historical Suite IDs. Do not use these
 // aliases for source identity, rule matching, deduplication or automatic grants.
 const names: Partial<Record<ConditionVisual, readonly string[]>> = {
